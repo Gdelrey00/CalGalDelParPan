@@ -1014,16 +1014,17 @@ public static class GameBuilder
 
         // buttons
         var col = UI("Buttons", c);
-        Place(col, new Vector2(0, 0.5f), new Vector2(0, 1), new Vector2(120, 40), new Vector2(520, 560));
-        var v = Column(col, 22);
+        // starts high enough that all five buttons (with CONTINUE shown) clear the high-score line
+        Place(col, new Vector2(0, 0.5f), new Vector2(0, 1), new Vector2(120, 110), new Vector2(520, 480));
+        var v = Column(col, 18);
         v.childAlignment = TextAnchor.UpperLeft;
         Btn("PlayButton", col, "PLAY", menu.Play, new Vector2(500, 92), 48);
-        var cont = Btn("ContinueButton", col, "CONTINUE", menu.Continue, new Vector2(500, 80), 34, true);
+        var cont = Btn("ContinueButton", col, "CONTINUE", menu.Continue, new Vector2(500, 76), 34, true);
         menu.continueButton = cont;
         menu.continueLabel = cont.GetComponentInChildren<TextMeshProUGUI>();
-        Btn("SettingsButton", col, "SETTINGS", menu.OpenSettings, new Vector2(500, 80), 34, true);
-        Btn("HowToButton", col, "HOW TO PLAY", menu.OpenHowTo, new Vector2(500, 80), 34, true);
-        Btn("QuitButton", col, "QUIT", menu.Quit, new Vector2(500, 80), 34, true);
+        Btn("SettingsButton", col, "SETTINGS", menu.OpenSettings, new Vector2(500, 76), 34, true);
+        Btn("HowToButton", col, "HOW TO PLAY", menu.OpenHowTo, new Vector2(500, 76), 34, true);
+        Btn("QuitButton", col, "QUIT", menu.Quit, new Vector2(500, 76), 34, true);
 
         var hs = Txt("HighScore", c, "HIGH SCORE 0", 30, Gold, TextAlignmentOptions.BottomLeft);
         Place(hs.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(120, 40), new Vector2(700, 40));

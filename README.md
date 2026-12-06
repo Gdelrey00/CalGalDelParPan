@@ -26,8 +26,12 @@ first time the project opens. Nothing else needs installing.
 
 ### First-time setup
 
+Clone into a **short folder path** such as `C:\Projects`. Windows has a 260-character path limit, and some of
+Unity's package files are deeply nested inside `Library/`.
+
 ```powershell
 git lfs install
+cd C:\Projects
 git clone https://github.com/Gdelrey00/CalGalDelParPan.git
 cd CalGalDelParPan
 git lfs pull
@@ -96,6 +100,7 @@ Close Unity before pulling changes to scenes, or let Unity reload the scene when
 | Many red compile errors; nothing works | Wrong Unity version | Open with **6000.6.11f1** from Unity Hub |
 | "Missing (Script)" on objects, or pink or missing sprites after pulling | Someone committed an asset without its `.meta`, or you have local unsaved changes | `git status`, then `git pull` again; ask the author to commit the `.meta` files |
 | Packages fail to resolve | First open needs internet access to download Unity packages | Connect to the internet and reopen the project; if it persists, delete the `Library` folder (not tracked) and reopen |
+| Console shows `DirectoryNotFoundException` / `FileNotFoundException` for a file under `Library\PackageCache\…` | The project folder path is too long for Windows (260-character limit) | Move or clone the project to a short path such as `C:\Projects\CalGalDelParPan` |
 | Text shows as squares or is missing | TextMesh Pro font not imported | The font is in the repository under `Assets/TextMesh Pro`; run `git lfs pull` |
 
 **Build a standalone game:** File → Build Profiles → Windows → Build. The scene list is already set:
@@ -346,10 +351,22 @@ Tested in Editor Play mode through the Unity CLI with scripted inputs, plus manu
 | Companion beams out on level clear; none carried into the next level; HUD panel hidden | Pass |
 | Retry Level refunds the level's reinforcement; no summon once the run's 4 are used | Pass |
 
+Fresh-clone test (to reproduce what a group member gets):
+
+| Check | Result |
+|---|---|
+| Clone without Git LFS (`GIT_LFS_SKIP_SMUDGE=1`) | `player.png` is a 130-byte text pointer: **this is the missing-sprites cause** |
+| Clone with Git LFS | All 142 LFS files downloaded (`player.png` 48,969 bytes); working tree matches `main` |
+| First import in batch mode, then **Check Project Setup** | All checks OK: Unity 6000.6.11f1, no LFS placeholders, build scenes, all sprites load, no missing scripts, GameAssets wired; packages restored from the Unity registry |
+| Clone opened in the editor with no remembered scene (`sceneSetups: []`) | Opens **MainMenu** automatically, instead of the blank Untitled scene |
+| Play from the clone | Main menu, story, Level 1 (player, enemies, map, HUD), Level 7 boss with boss bar and support companion, pause and resume, the Level 7 → 8 map change with its story, game over, and the final boss → victory (checkpoint reset, high score saved) |
+| Console in the clone | No errors from game code. Errors seen came from the test clone's very long folder path (Windows path limit) and from Unity's URP package import |
+
 Bugs found and fixed during testing:
 - Semi-transparent UI looked too faint because the project renders in Linear colour space. Overlay alphas are now corrected in the builder and the panels are opaque.
 - The boss could still take damage and award points after the player died, and boss adds could kill the player during the boss's death animation. The boss now ignores damage outside active play, its death clears the adds and protects the player, and score is locked after Game Over or Victory.
 - The story coroutine could not start on an inactive panel.
+- On the main menu, the QUIT button overlapped the "HIGH SCORE" line whenever the CONTINUE button was shown. The button column now starts higher.
 
 ## 9. Known limitations
 
