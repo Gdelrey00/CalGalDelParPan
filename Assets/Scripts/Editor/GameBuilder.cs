@@ -22,7 +22,7 @@ public static class GameBuilder
     const string PrefabDir = "Assets/Prefabs";
     const string GameScenePath = "Assets/barilgame.unity";
     const string MenuScenePath = "Assets/Scenes/MainMenu.unity";
-    const int PlayerLayer = 6, EnemyLayer = 7, WallLayer = 8, PickupLayer = 9, BossLayer = 10;
+    const int PlayerLayer = 6, EnemyLayer = 7, WallLayer = 8, PickupLayer = 9, BossLayer = 10, CompanionLayer = 11;
 
     static readonly Color Ink = new Color(0.07f, 0.06f, 0.1f);
     static readonly Color Gold = new Color(1f, 0.85f, 0.29f);
@@ -84,7 +84,7 @@ public static class GameBuilder
     {
         var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
         var layers = tagManager.FindProperty("layers");
-        string[] names = { Layers.Player, Layers.Enemy, Layers.Wall, Layers.Pickup, Layers.Boss };
+        string[] names = { Layers.Player, Layers.Enemy, Layers.Wall, Layers.Pickup, Layers.Boss, Layers.Companion };
         for (int i = 0; i < names.Length; i++)
             layers.GetArrayElementAtIndex(PlayerLayer + i).stringValue = names[i];
 
@@ -98,7 +98,7 @@ public static class GameBuilder
         }
         tagManager.ApplyModifiedPropertiesWithoutUndo();
 
-        int[] ours = { PlayerLayer, EnemyLayer, WallLayer, PickupLayer, BossLayer };
+        int[] ours = { PlayerLayer, EnemyLayer, WallLayer, PickupLayer, BossLayer, CompanionLayer };
         foreach (int a in ours)
             for (int b = 0; b < 32; b++)
                 Physics2D.IgnoreLayerCollision(a, b, true);
@@ -108,6 +108,9 @@ public static class GameBuilder
         Collide(PlayerLayer, PickupLayer);
         Collide(EnemyLayer, EnemyLayer);
         Collide(EnemyLayer, WallLayer);
+        // support companion: blocked by walls, bumped (and hurt) by enemies, never collides with the player
+        Collide(CompanionLayer, WallLayer);
+        Collide(CompanionLayer, EnemyLayer);
         // Boss: no physical collisions (bullets find it with casts; contact damage is distance based)
     }
 
@@ -120,7 +123,7 @@ public static class GameBuilder
             { "gun", 24 }, { "bullet", 32 }, { "orb_red", 32 }, { "orb_pink", 32 }, { "orb_blue", 32 },
             { "fireball", 100 }, { "muzzle_flash", 24 }, { "spark", 5 }, { "circle", 16 }, { "ring", 32 },
             { "shadow", 24 }, { "square", 4 }, { "crosshair", 100 },
-            { "pickup_heal", 28 }, { "pickup_rapid", 28 }, { "pickup_spread", 28 }, { "pickup_shield", 28 },
+            { "pickup_heal", 28 }, { "pickup_rapid", 28 }, { "pickup_spread", 28 }, { "pickup_shield", 28 }, { "plus", 32 },
         };
         // batch all re-imports into one pass
         AssetDatabase.StartAssetEditing();
@@ -234,6 +237,8 @@ public static class GameBuilder
         public LevelData[] levels;
         public GameAssets gameAssets;
         public PhysicsMaterial2D slippery;
+        public CompanionData companion;
+        public GameObject companionPrefab;
     }
 
     static T LoadOrCreate<T>(string path, bool overwrite, out bool created) where T : ScriptableObject
@@ -410,6 +415,13 @@ public static class GameBuilder
             b.levels[i] = l;
         }
 
+        // ---- support companion (tuning is kept when the asset already exists)
+        Directory.CreateDirectory(DataDir + "/Companion");
+        b.companion = LoadOrCreate<CompanionData>(DataDir + "/Companion/SupportCompanion.asset", overwrite, out c);
+        b.companion.sprite = Spr("Characters/companion.png");
+        b.companion.portrait = Spr("Portraits/companion_face.png");
+        EditorUtility.SetDirty(b.companion);
+
         // ---- asset registry
         b.gameAssets = LoadOrCreate<GameAssets>("Assets/Resources/GameAssets.asset", true, out c);
         var g = b.gameAssets;
@@ -440,6 +452,8 @@ public static class GameBuilder
         l.boss = null;
         l.bossHealthMultiplier = 1f;
         l.pickupDropChance = 0.12f;
+        // hard levels for the support companion: last school wave, the hospital boss, the last police wave, the final boss
+        l.difficultLevel = i == 3 || i == 6 || i == 8 || i == 9;
         switch (i)
         {
             case 0: Set(l, 0, "The Schoolyard", new[] { A }, null, 12, 1.5f, 0.8f, 6, 1f, 1f); break;
@@ -569,8 +583,88 @@ public static class GameBuilder
         pickup.AddComponent<PickUp>();
         b.gameAssets.pickupPrefab = SavePrefab(pickup, PrefabDir + "/PickUp.prefab");
 
+        b.companionPrefab = CreateCompanionPrefab(b);
+
         EditorUtility.SetDirty(b.gameAssets);
         AssetDatabase.SaveAssets();
+    }
+
+    static GameObject CreateCompanionPrefab(Built b)
+    {
+        var data = b.companion;
+        var go = new GameObject("SupportCompanion");
+        go.layer = CompanionLayer;
+        var rb = go.AddComponent<Rigidbody2D>();
+        rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; rb.mass = 1.5f;
+        var col = go.AddComponent<CircleCollider2D>();
+        col.radius = data.colliderRadius; col.sharedMaterial = b.slippery;
+
+        // green team ring under the feet so the ally never reads as an enemy
+        var ring = SpriteChild(go.transform, "TeamRing", Spr("Pixel/ring.png"), new Vector3(0, -data.visualHeight * 0.46f, 0));
+        ring.transform.localScale = new Vector3(1.05f, 0.5f, 1f);
+        ring.GetComponent<SpriteRenderer>().color = new Color(0.35f, 1f, 0.5f, 0.6f);
+
+        var anim = AddCharacterVisuals(go, data.sprite, data.visualHeight);
+        anim.bobHeight = 0.06f;
+
+        var aimPivot = new GameObject("AimPivot").transform;
+        aimPivot.SetParent(go.transform, false);
+        aimPivot.localPosition = new Vector3(0, -0.1f, 0);
+        var gun = SpriteChild(aimPivot, "Gun", Spr("Pixel/gun.png"), new Vector3(0.4f, 0, 0));
+        gun.transform.localScale = Vector3.one * 0.85f;
+        var firePoint = new GameObject("FirePoint").transform;
+        firePoint.SetParent(gun.transform, false);
+        firePoint.localPosition = new Vector3(0.42f, 0.02f, 0);
+        var flash = SpriteChild(gun.transform, "MuzzleFlash", Spr("Pixel/muzzle_flash.png"), new Vector3(0.6f, 0.02f, 0), 2500);
+        flash.GetComponent<SpriteRenderer>().color = new Color(0.7f, 1f, 0.75f);
+        flash.SetActive(false);
+
+        var aura = SpriteChild(go.transform, "HealAura", Spr("Pixel/ring.png"), Vector3.zero, 2400);
+        aura.GetComponent<SpriteRenderer>().color = new Color(0.4f, 1f, 0.55f, 0.85f);
+        aura.GetComponent<SpriteRenderer>().enabled = false;
+
+        // name tag / "HOLD E TO REVIVE" prompt
+        var labelGo = new GameObject("Label");
+        labelGo.transform.SetParent(go.transform, false);
+        labelGo.transform.localPosition = new Vector3(0, data.visualHeight * 0.62f, 0);
+        var label = labelGo.AddComponent<TextMeshPro>();
+        label.font = font;
+        label.fontSharedMaterial = outlineMat;
+        label.fontSize = 2.2f;
+        label.fontStyle = FontStyles.Bold;
+        label.alignment = TextAlignmentOptions.Center;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.rectTransform.sizeDelta = new Vector2(5f, 0.6f);
+        label.sortingOrder = 3000;
+        label.text = data.displayName;
+
+        // revive progress bar
+        var bar = new GameObject("ReviveBar").transform;
+        bar.SetParent(go.transform, false);
+        bar.localPosition = new Vector3(0, data.visualHeight * 0.44f, 0);
+        bar.localScale = new Vector3(1.1f, 0.14f, 1f);
+        var bg = SpriteChild(bar, "Bg", Spr("Pixel/square.png"), Vector3.zero, 3001);
+        bg.GetComponent<SpriteRenderer>().color = new Color(0.05f, 0.05f, 0.08f, 0.9f);
+        var fill = SpriteChild(bar, "Fill", Spr("Pixel/square.png"), Vector3.zero, 3002);
+        fill.GetComponent<SpriteRenderer>().color = new Color(0.4f, 1f, 0.5f);
+        bar.gameObject.SetActive(false);
+
+        var cc = go.AddComponent<CompanionController>();
+        cc.data = data;
+        cc.anim = anim;
+        cc.aimPivot = aimPivot;
+        cc.gunRenderer = gun.GetComponent<SpriteRenderer>();
+        cc.firePoint = firePoint;
+        cc.muzzleFlash = flash;
+        cc.teamRing = ring.GetComponent<SpriteRenderer>();
+        cc.healAura = aura.GetComponent<SpriteRenderer>();
+        cc.label = label;
+        cc.reviveBar = bar;
+        cc.reviveFill = fill.GetComponent<SpriteRenderer>();
+        cc.bulletPrefab = b.gameAssets.playerBulletPrefab;
+        cc.plusSprite = Spr("Pixel/plus.png");
+        return SavePrefab(go, PrefabDir + "/SupportCompanion.prefab");
     }
 
     // ================================================================== shared scene pieces
@@ -606,6 +700,7 @@ public static class GameBuilder
         {
             "shoot", "reload", "empty", "enemy_hit", "enemy_die", "player_hurt", "pickup", "powerup", "ui_hover", "ui_click",
             "fireball", "enemy_shot", "explosion", "boss_roar", "dash_warn", "level_clear", "game_over", "victory", "level_start", "typewriter",
+            "heal", "reinforce", "companion_down", "revive",
         };
         am.sfxClips = new AudioClip[sfx.Length];
         for (int i = 0; i < sfx.Length; i++) am.sfxClips[i] = Clip("SFX/" + sfx[i] + ".wav");
@@ -1052,12 +1147,17 @@ public static class GameBuilder
         lm.spawner = spawner;
         lm.pathfinder = pathfinder;
         lm.cameraController = camCtl;
+        var cm = new GameObject("CompanionManager").AddComponent<CompanionManager>();
+        cm.data = b.companion;
+        cm.companionPrefab = b.companionPrefab;
+        cm.player = ph;
 
         // ---- UI
         var canvas = MakeCanvas();
         var c = canvas.transform;
         var ui = canvas.gameObject.AddComponent<UIManager>();
         BuildHud(c, ui);
+        cm.hud = BuildCompanionHud(c.Find("HUD"), c);
         lm.story = BuildStory(c);
         BuildPause(c, ui, gm);
         BuildEndPanels(c, ui, gm);
@@ -1203,6 +1303,84 @@ public static class GameBuilder
         Place(bsub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -62), new Vector2(1600, 50));
         ui.bannerSubtitle = bsub;
     }
+
+    // Companion panel (bottom-left, above the health bar) and the reinforcement toast (top-centre).
+    static CompanionHUD BuildCompanionHud(Transform hud, Transform canvas)
+    {
+        var green = new Color(0.45f, 1f, 0.55f);
+        var host = UI("CompanionHUD", hud);
+        Stretch(host);
+        var ch = host.gameObject.AddComponent<CompanionHUD>();
+
+        var panel = Img("CompanionPanel", host, panelSprite, Color.white, true, 0.18f);
+        Place(panel.rectTransform, Vector2.zero, Vector2.zero, new Vector2(36, 214), new Vector2(470, 118));
+        ch.panel = panel.gameObject;
+
+        var frame = Img("PortraitFrame", panel.transform, Spr("UI/button_dark.png"), new Color(0.35f, 0.9f, 0.5f), true, 0.2f);
+        Place(frame.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(12, 0), new Vector2(96, 96));
+        var face = Img("Portrait", frame.transform, CompanionPortrait, Color.white);
+        Stretch(face.rectTransform, 6, 6, 6, 6);
+        face.preserveAspect = true;
+        ch.portrait = face;
+
+        var nm = Txt("Name", panel.transform, "SUPPORT", 26, green, TextAlignmentOptions.TopLeft);
+        Place(nm.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(122, -12), new Vector2(220, 32));
+        ch.nameText = nm;
+
+        var bar = Img("HealthBar", panel.transform, barBgSprite, Color.white, true, 0.1f);
+        Place(bar.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(122, -48), new Vector2(250, 30));
+        var fill = Filled("Fill", bar.transform, green);
+        Stretch(fill.rectTransform, 4, 4, 4, 4);
+        ch.healthFill = fill;
+        var ht = Txt("HP", bar.transform, "8 / 8", 20, Color.white);
+        Stretch(ht.rectTransform, 0, 0, 0, 1);
+        ch.healthText = ht;
+
+        var st = Txt("Status", panel.transform, "HEAL READY", 19, green, TextAlignmentOptions.BottomLeft, false);
+        Place(st.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(124, 10), new Vector2(330, 26));
+        ch.statusText = st;
+
+        // heal cooldown dial
+        var icon = Img("HealIcon", panel.transform, Spr("UI/icon_heal.png"), Color.white);
+        Place(icon.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-14, -16), new Vector2(66, 66));
+        ch.healIcon = icon;
+        var dial = Img("Cooldown", icon.transform, Spr("Pixel/circle.png"), new Color(0.03f, 0.03f, 0.06f, 0.72f));
+        Stretch(dial.rectTransform, 3, 3, 3, 3);
+        dial.type = Image.Type.Filled;
+        dial.fillMethod = Image.FillMethod.Radial360;
+        dial.fillOrigin = (int)Image.Origin360.Top;
+        dial.fillClockwise = false;
+        dial.fillAmount = 0f;
+        ch.healCooldownFill = dial;
+        var tt = Txt("Timer", icon.transform, "", 30, Color.white);
+        Stretch(tt.rectTransform);
+        ch.healTimerText = tt;
+        var hl = Txt("HealLabel", panel.transform, "HEAL", 16, new Color(1, 1, 1, 0.6f), TextAlignmentOptions.Bottom, false);
+        Place(hl.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-14, 8), new Vector2(66, 22));
+
+        // reinforcement toast
+        var toast = UI("CompanionToast", canvas);
+        Place(toast, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -186), new Vector2(1060, 112));
+        ch.toastGroup = toast.gameObject.AddComponent<CanvasGroup>();
+        ch.toastGroup.blocksRaycasts = false;
+        var tbg = Img("Bg", toast, panelSprite, Color.white, true, 0.18f);
+        Stretch(tbg.rectTransform);
+        var accent = Img("Accent", toast, null, green);
+        Place(accent.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(10, 84));
+        ch.toastAccent = accent;
+        var ticon = Img("Icon", toast, CompanionPortrait, Color.white);
+        ticon.preserveAspect = true;
+        Place(ticon.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(30, 0), new Vector2(86, 86));
+        var title = Txt("Title", toast, "SUPPORT REINFORCEMENT ARRIVED!", 44, green, TextAlignmentOptions.Left);
+        Place(title.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(132, -10), new Vector2(900, 56));
+        ch.toastTitle = title;
+        var sub = Txt("Subtitle", toast, "", 24, new Color(1, 1, 1, 0.85f), TextAlignmentOptions.Left, false);
+        Place(sub.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(134, 12), new Vector2(900, 34));
+        ch.toastSubtitle = sub;
+        return ch;
+    }
+
+    static Sprite CompanionPortrait => Spr("Portraits/companion_face.png");
 
     static StoryDialogUI BuildStory(Transform c)
     {

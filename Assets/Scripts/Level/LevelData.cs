@@ -22,6 +22,10 @@ public class LevelData : ScriptableObject
     public float speedMultiplier = 1f;
     [Range(0f, 1f)] public float pickupDropChance = 0.12f;
 
+    [Header("Support companion")]
+    [Tooltip("Marks a hard level for the support companion: it is summoned when this level's wave ramps up (or when its boss fight starts). Low health and being surrounded can summon it on any level.")]
+    public bool difficultLevel = false;
+
     [Header("Boss")]
     public BossData boss;
     public float bossHealthMultiplier = 1f;

@@ -47,12 +47,17 @@ public static class GameSession
     public static int StartLevelIndex = 0;
     public static int CarryScore = 0;
     public static bool SkipStory = false;
+    // Support reinforcements used this run (limited by CompanionData.maxSummonsPerRun).
+    public static int ReinforcementsUsed = 0;
+    public static int ReinforcementsAtLevelStart = 0;
 
     public static void NewRun(int startLevel = 0)
     {
         StartLevelIndex = startLevel;
         CarryScore = 0;
         SkipStory = false;
+        ReinforcementsUsed = 0;
+        ReinforcementsAtLevelStart = 0;
     }
 }
 
@@ -64,8 +69,9 @@ public static class Layers
     public const string Wall = "Wall";
     public const string Pickup = "Pickup";
     public const string Boss = "Boss";
+    public const string Companion = "Companion";
 
     public static int WallMask => LayerMask.GetMask(Wall);
     public static int PlayerBulletMask => LayerMask.GetMask(Wall, Enemy, Boss);
-    public static int EnemyBulletMask => LayerMask.GetMask(Wall, Player);
+    public static int EnemyBulletMask => LayerMask.GetMask(Wall, Player, Companion);
 }
