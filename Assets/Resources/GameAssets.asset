@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5a66a72a2681b749a2ce279ab082c74, type: 3}
+  m_Name: GameAssets
+  m_EditorClassIdentifier: Assembly-CSharp::GameAssets
+  enemyPrefab: {fileID: 4544580808272730850, guid: 889fae8482507cc45a2e2df446ad918c, type: 3}
+  bossPrefab: {fileID: 7370920804251962690, guid: 3e11e5750759edc40a0e7c69dc854c0e, type: 3}
+  playerBulletPrefab: {fileID: 342274604938230916, guid: 5b50d5d0a97d1f142a0bc60b6cef2e1d, type: 3}
+  enemyBulletPrefab: {fileID: 2833499334514097707, guid: 8a42ab609cc05fd49a2e92ba320666a8, type: 3}
+  pickupPrefab: {fileID: 6888780838620617036, guid: ea07b6da55e85e747921f01fafd3eb60, type: 3}
+  healSprite: {fileID: 21300000, guid: a6e5a71834afa33479a2c2fb6f180fe5, type: 3}
+  rapidSprite: {fileID: 21300000, guid: 128417dc04c867f44b33c61c21a84584, type: 3}
+  spreadSprite: {fileID: 21300000, guid: f51cc009fe80b874db38c68f6ec64ebd, type: 3}
+  shieldSprite: {fileID: 21300000, guid: 07e205aeb19f5b6479907ae11c7b20d9, type: 3}
+  circle: {fileID: 21300000, guid: f6299039a4c42014d98f112096102455, type: 3}
+  spark: {fileID: 21300000, guid: dab7cf5f6932d8f4e9d9c97d2d02a190, type: 3}
+  square: {fileID: 21300000, guid: 28f96128b1b742b4fb5530a5a870b0ba, type: 3}
+  ring: {fileID: 21300000, guid: b8efb2c9944e6d548a836333165a1125, type: 3}
+  shadow: {fileID: 21300000, guid: 669bc1d545cc13b48a3d7e8d6d68cea3, type: 3}
+  orbRed: {fileID: 21300000, guid: a30b7d42b4798944b818ef55005179c3, type: 3}
+  orbPink: {fileID: 21300000, guid: d07e587389f8fa445bb09a4527203ac4, type: 3}
+  orbBlue: {fileID: 21300000, guid: 4f31d912ccc957c4eb77712871746073, type: 3}
+  fireball: {fileID: 21300000, guid: ba911695590004d468b8cfc286101902, type: 3}
+  font: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  fontOutlineMaterial: {fileID: 2100000, guid: 477cbb1a1515a7c408b0de97ed66cf92, type: 2}

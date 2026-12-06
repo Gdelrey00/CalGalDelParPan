@@ -1,0 +1,182 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae33511c43c951648988c1564dad6adf, type: 3}
+  m_Name: map_hospital
+  m_EditorClassIdentifier: Assembly-CSharp::MapDefinition
+  displayName: Hospital District
+  mapSprite: {fileID: 21300000, guid: 9a5f3e645e3b5df4785922194228fa41, type: 3}
+  pixelsPerUnit: 50
+  imageSize: {x: 1400, y: 896}
+  backgroundColor: {r: 0.3, g: 0.28, b: 0.27, a: 1}
+  music: {fileID: 8300000, guid: bf583927b780c4a4289e8ceffbf17ab7, type: 3}
+  storyBackground: {fileID: 21300000, guid: de763959748c5dd41bf064cff6683b34, type: 3}
+  storyPortrait: {fileID: 21300000, guid: 16b071a54e1166545b5ae9432c35a602, type: 3}
+  story:
+  - speaker: 
+    text: The hospital district. Ambulances abandoned mid-call, and the parking lot is crawling with them.
+  - speaker: Nurse
+    text: Bakit amoy aso?
+  - speaker: 
+    text: Push through the streets past the gym and the market. Something bigger is waiting here.
+  playerSpawnPx: {x: 728, y: 600}
+  bossSpawnPx: {x: 728, y: 440}
+  obstaclesPx:
+  - serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1400
+    height: 56
+  - serializedVersion: 2
+    x: 0
+    y: 840
+    width: 1400
+    height: 56
+  - serializedVersion: 2
+    x: 0
+    y: 0
+    width: 42
+    height: 896
+  - serializedVersion: 2
+    x: 1358
+    y: 0
+    width: 42
+    height: 896
+  - serializedVersion: 2
+    x: 70
+    y: 70
+    width: 154
+    height: 140
+  - serializedVersion: 2
+    x: 252
+    y: 84
+    width: 168
+    height: 126
+  - serializedVersion: 2
+    x: 560
+    y: 70
+    width: 308
+    height: 140
+  - serializedVersion: 2
+    x: 1008
+    y: 70
+    width: 154
+    height: 140
+  - serializedVersion: 2
+    x: 1190
+    y: 84
+    width: 154
+    height: 126
+  - serializedVersion: 2
+    x: 68
+    y: 362
+    width: 118
+    height: 60
+  - serializedVersion: 2
+    x: 546
+    y: 352
+    width: 338
+    height: 30
+  - serializedVersion: 2
+    x: 546
+    y: 516
+    width: 338
+    height: 38
+  - serializedVersion: 2
+    x: 1008
+    y: 350
+    width: 252
+    height: 124
+  - serializedVersion: 2
+    x: 1300
+    y: 358
+    width: 40
+    height: 34
+  - serializedVersion: 2
+    x: 56
+    y: 658
+    width: 112
+    height: 110
+  - serializedVersion: 2
+    x: 182
+    y: 658
+    width: 112
+    height: 110
+  - serializedVersion: 2
+    x: 308
+    y: 658
+    width: 112
+    height: 110
+  - serializedVersion: 2
+    x: 560
+    y: 658
+    width: 308
+    height: 124
+  - serializedVersion: 2
+    x: 1008
+    y: 657
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1058
+    y: 657
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1108
+    y: 657
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1008
+    y: 684
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1058
+    y: 684
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1108
+    y: 684
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1008
+    y: 711
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1058
+    y: 711
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1108
+    y: 711
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1008
+    y: 737
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1058
+    y: 737
+    width: 40
+    height: 16
+  - serializedVersion: 2
+    x: 1108
+    y: 737
+    width: 40
+    height: 16

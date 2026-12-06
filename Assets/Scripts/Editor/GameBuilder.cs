@@ -1,0 +1,1327 @@
+﻿using System.Collections.Generic;
+using System.IO;
+using TMPro;
+using UnityEditor;
+using UnityEditor.Events;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+// Builds the whole game from Assets/Art, Assets/Audio and Tools/AssetGen/map_obstacles.json:
+// import settings, physics layers, data assets, prefabs, the MainMenu and barilgame scenes, and the UI.
+// Menu: CalGalDelParPan > Build Everything. Safe to re-run; data assets that already exist are kept
+// (so Inspector tuning survives) unless "Rebuild Data" is used.
+public static class GameBuilder
+{
+    const string ArtDir = "Assets/Art";
+    const string DataDir = "Assets/Data";
+    const string PrefabDir = "Assets/Prefabs";
+    const string GameScenePath = "Assets/barilgame.unity";
+    const string MenuScenePath = "Assets/Scenes/MainMenu.unity";
+    const int PlayerLayer = 6, EnemyLayer = 7, WallLayer = 8, PickupLayer = 9, BossLayer = 10;
+
+    static readonly Color Ink = new Color(0.07f, 0.06f, 0.1f);
+    static readonly Color Gold = new Color(1f, 0.85f, 0.29f);
+    static readonly Color Red = new Color(0.92f, 0.25f, 0.28f);
+
+    static TMP_FontAsset font;
+    static Material outlineMat;
+    static Sprite panelSprite, panelLightSprite, buttonSprite, buttonHoverSprite, buttonDarkSprite, barBgSprite, barFillSprite, checkerSprite;
+
+    [MenuItem("CalGalDelParPan/Build Everything")]
+    public static void BuildAll() => Build(false);
+
+    [MenuItem("CalGalDelParPan/Rebuild Data (overwrite tuning)")]
+    public static void RebuildData() => Build(true);
+
+    // Split entry points so long imports can run as separate steps from the command line.
+    public static string StepSettingsAndImport()
+    {
+        SetupLayers();
+        ImportArt();
+        return "layers + import done";
+    }
+
+    public static string StepContent(bool overwriteData)
+    {
+        BuildContent(overwriteData);
+        return "content built";
+    }
+
+    static void Build(bool overwriteData)
+    {
+        if (EditorApplication.isPlaying) { Debug.LogWarning("Stop Play mode first."); return; }
+        EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
+        SetupLayers();
+        ImportArt();
+        BuildContent(overwriteData);
+    }
+
+    static void BuildContent(bool overwriteData)
+    {
+        LoadShared();
+        var assets = CreateData(overwriteData);
+        CreatePrefabs(assets);
+        BuildMenuScene();
+        BuildGameScene(assets);
+        EditorBuildSettings.scenes = new[]
+        {
+            new EditorBuildSettingsScene(MenuScenePath, true),
+            new EditorBuildSettingsScene(GameScenePath, true),
+        };
+        PlayerSettings.productName = "CalGalDelParPan";
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.OpenScene(MenuScenePath);
+        Debug.Log("[CalGalDelParPan] Build complete.");
+    }
+
+    // ================================================================== project settings
+    static void SetupLayers()
+    {
+        var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        var layers = tagManager.FindProperty("layers");
+        string[] names = { Layers.Player, Layers.Enemy, Layers.Wall, Layers.Pickup, Layers.Boss };
+        for (int i = 0; i < names.Length; i++)
+            layers.GetArrayElementAtIndex(PlayerLayer + i).stringValue = names[i];
+
+        var tags = tagManager.FindProperty("tags");
+        bool hasEnemy = false;
+        for (int i = 0; i < tags.arraySize; i++) if (tags.GetArrayElementAtIndex(i).stringValue == "Enemy") hasEnemy = true;
+        if (!hasEnemy)
+        {
+            tags.InsertArrayElementAtIndex(tags.arraySize);
+            tags.GetArrayElementAtIndex(tags.arraySize - 1).stringValue = "Enemy";
+        }
+        tagManager.ApplyModifiedPropertiesWithoutUndo();
+
+        int[] ours = { PlayerLayer, EnemyLayer, WallLayer, PickupLayer, BossLayer };
+        foreach (int a in ours)
+            for (int b = 0; b < 32; b++)
+                Physics2D.IgnoreLayerCollision(a, b, true);
+        void Collide(int a, int b) => Physics2D.IgnoreLayerCollision(a, b, false);
+        Collide(PlayerLayer, EnemyLayer);
+        Collide(PlayerLayer, WallLayer);
+        Collide(PlayerLayer, PickupLayer);
+        Collide(EnemyLayer, EnemyLayer);
+        Collide(EnemyLayer, WallLayer);
+        // Boss: no physical collisions (bullets find it with casts; contact damage is distance based)
+    }
+
+    // ================================================================== import settings
+    static void ImportArt()
+    {
+        AssetDatabase.Refresh();
+        var ppu = new Dictionary<string, float>
+        {
+            { "gun", 24 }, { "bullet", 32 }, { "orb_red", 32 }, { "orb_pink", 32 }, { "orb_blue", 32 },
+            { "fireball", 100 }, { "muzzle_flash", 24 }, { "spark", 5 }, { "circle", 16 }, { "ring", 32 },
+            { "shadow", 24 }, { "square", 4 }, { "crosshair", 100 },
+            { "pickup_heal", 28 }, { "pickup_rapid", 28 }, { "pickup_spread", 28 }, { "pickup_shield", 28 },
+        };
+        // batch all re-imports into one pass
+        AssetDatabase.StartAssetEditing();
+        try
+        {
+            ImportArtInner(ppu);
+        }
+        finally
+        {
+            AssetDatabase.StopAssetEditing();
+        }
+    }
+
+    static void ImportArtInner(Dictionary<string, float> ppu)
+    {
+        foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { ArtDir }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null) continue;
+            string name = Path.GetFileNameWithoutExtension(path);
+            string folder = Path.GetFileName(Path.GetDirectoryName(path));
+
+            ti.textureType = TextureImporterType.Sprite;
+            ti.spriteImportMode = SpriteImportMode.Single;
+            ti.mipmapEnabled = false;
+            ti.alphaIsTransparency = true;
+            ti.textureCompression = TextureImporterCompression.Uncompressed;
+            ti.wrapMode = TextureWrapMode.Clamp;
+            var s = new TextureImporterSettings();
+            ti.ReadTextureSettings(s);
+            s.spriteAlignment = (int)SpriteAlignment.Center;
+            s.spriteMeshType = SpriteMeshType.FullRect;
+            s.spriteGenerateFallbackPhysicsShape = false;
+            ti.SetTextureSettings(s);
+
+            switch (folder)
+            {
+                case "Maps":
+                    ti.spritePixelsPerUnit = 50;
+                    ti.filterMode = FilterMode.Bilinear;
+                    ti.maxTextureSize = 2048;
+                    break;
+                case "Characters":
+                case "Portraits":
+                case "Story":
+                    ti.spritePixelsPerUnit = 100;
+                    ti.filterMode = FilterMode.Bilinear;
+                    ti.maxTextureSize = 2048;
+                    break;
+                case "Pixel":
+                    ti.spritePixelsPerUnit = ppu.TryGetValue(name, out float p) ? p : 32;
+                    ti.filterMode = name == "fireball" ? FilterMode.Bilinear : FilterMode.Point;
+                    break;
+                case "UI":
+                    ti.spritePixelsPerUnit = 100;
+                    ti.filterMode = name == "vignette" ? FilterMode.Bilinear : FilterMode.Point;
+                    if (name.StartsWith("panel") || name.StartsWith("button")) ti.spriteBorder = new Vector4(5, 5, 5, 5);
+                    else if (name.StartsWith("bar_")) ti.spriteBorder = new Vector4(2, 2, 2, 2);
+                    break;
+            }
+            ti.SaveAndReimport();
+        }
+    }
+
+    static Sprite Spr(string relative) => AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/" + relative);
+    static AudioClip Clip(string relative) => AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/" + relative);
+
+    static void LoadShared()
+    {
+        font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        if (font == null) font = TMP_Settings.defaultFontAsset;
+
+        Directory.CreateDirectory(ArtDir + "/Fonts");
+        string matPath = ArtDir + "/Fonts/LiberationSans SDF - Game Outline.mat";
+        outlineMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (outlineMat == null)
+        {
+            outlineMat = new Material(font.material);
+            AssetDatabase.CreateAsset(outlineMat, matPath);
+        }
+        outlineMat.shader = font.material.shader;
+        outlineMat.CopyPropertiesFromMaterial(font.material);
+        outlineMat.EnableKeyword("OUTLINE_ON");
+        outlineMat.SetFloat("_OutlineWidth", 0.22f);
+        outlineMat.SetColor("_OutlineColor", Ink);
+        outlineMat.SetFloat("_FaceDilate", 0.12f);
+        outlineMat.EnableKeyword("UNDERLAY_ON");
+        outlineMat.SetColor("_UnderlayColor", new Color(0, 0, 0, 0.75f));
+        outlineMat.SetFloat("_UnderlayOffsetX", 0.7f);
+        outlineMat.SetFloat("_UnderlayOffsetY", -0.7f);
+        outlineMat.SetFloat("_UnderlaySoftness", 0f);
+        EditorUtility.SetDirty(outlineMat);
+
+        panelSprite = Spr("UI/panel.png");
+        panelLightSprite = Spr("UI/panel_light.png");
+        buttonSprite = Spr("UI/button.png");
+        buttonHoverSprite = Spr("UI/button_hover.png");
+        buttonDarkSprite = Spr("UI/button_dark.png");
+        barBgSprite = Spr("UI/bar_bg.png");
+        barFillSprite = Spr("UI/bar_fill.png");
+        checkerSprite = Spr("UI/checker.png");
+    }
+
+    // ================================================================== data assets
+    class Built
+    {
+        public EnemyData underlingA, underlingB;
+        public BossData bossPkk, bossWard, bossFinal;
+        public MapDefinition[] maps;
+        public LevelData[] levels;
+        public GameAssets gameAssets;
+        public PhysicsMaterial2D slippery;
+    }
+
+    static T LoadOrCreate<T>(string path, bool overwrite, out bool created) where T : ScriptableObject
+    {
+        var a = AssetDatabase.LoadAssetAtPath<T>(path);
+        created = a == null || overwrite;
+        if (a == null)
+        {
+            a = ScriptableObject.CreateInstance<T>();
+            AssetDatabase.CreateAsset(a, path);
+        }
+        return a;
+    }
+
+    [System.Serializable]
+    class ObstacleFile { public ObstacleMap[] maps; }
+    [System.Serializable]
+    class ObstacleMap { public string id; public float[] player; public float[] boss; public float[] rects; }
+
+    static Built CreateData(bool overwrite)
+    {
+        Directory.CreateDirectory(DataDir + "/Enemies");
+        Directory.CreateDirectory(DataDir + "/Bosses");
+        Directory.CreateDirectory(DataDir + "/Maps");
+        Directory.CreateDirectory(DataDir + "/Levels");
+        Directory.CreateDirectory("Assets/Resources");
+        var b = new Built();
+
+        b.slippery = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(DataDir + "/Slippery.physicsMaterial2D");
+        if (b.slippery == null)
+        {
+            b.slippery = new PhysicsMaterial2D("Slippery") { friction = 0f, bounciness = 0f };
+            AssetDatabase.CreateAsset(b.slippery, DataDir + "/Slippery.physicsMaterial2D");
+        }
+
+        // ---- enemies (underlings lvl 1-7 / lvl 7-10 from the character reference)
+        b.underlingA = LoadOrCreate<EnemyData>(DataDir + "/Enemies/UnderlingA.asset", overwrite, out bool c);
+        if (c)
+        {
+            var e = b.underlingA;
+            e.displayName = "Underling"; e.visualHeight = 1.05f; e.colliderRadius = 0.38f;
+            e.maxHealth = 3; e.moveSpeed = 2.3f; e.contactDamage = 1; e.attackCooldown = 0.8f;
+            e.scoreValue = 10; e.knockbackResistance = 0f; e.weaveAmount = 0.3f; e.ability = EnemyAbility.None;
+        }
+        b.underlingA.sprite = Spr("Characters/underling_a.png");
+        EditorUtility.SetDirty(b.underlingA);
+
+        b.underlingB = LoadOrCreate<EnemyData>(DataDir + "/Enemies/UnderlingB.asset", overwrite, out c);
+        if (c)
+        {
+            var e = b.underlingB;
+            e.displayName = "Elite Underling"; e.visualHeight = 1.15f; e.colliderRadius = 0.4f;
+            e.maxHealth = 5; e.moveSpeed = 2.6f; e.contactDamage = 2; e.attackCooldown = 0.9f;
+            e.scoreValue = 20; e.knockbackResistance = 0.35f; e.weaveAmount = 0.2f;
+            e.ability = EnemyAbility.Lunge; e.attackRange = 4f; e.abilityCooldown = 3.2f;
+            e.windUpTime = 0.5f; e.lungeSpeed = 10f; e.lungeDuration = 0.35f;
+        }
+        b.underlingB.sprite = Spr("Characters/underling_b.png");
+        EditorUtility.SetDirty(b.underlingB);
+
+        // ---- bosses
+        b.bossPkk = LoadOrCreate<BossData>(DataDir + "/Bosses/Boss_L5_PKK.asset", overwrite, out c);
+        if (c)
+        {
+            var d = b.bossPkk;
+            d.bossName = "PKK BOSS"; d.visualHeight = 3f; d.maxHealth = 140; d.moveSpeed = 1.6f; d.preferredDistance = 4.5f;
+            d.contactDamage = 2; d.contactRadius = 1.1f; d.scoreValue = 1000;
+            d.projectileScale = 1f; d.projectileFacesDirection = true; d.projectileSpeed = 6.5f; d.projectileDamage = 2; d.shotSound = Sfx.Fireball;
+            d.patterns = new[] { BossPattern.AimedSpread, BossPattern.RadialRing, BossPattern.Charge, BossPattern.Burst };
+            d.attackCooldown = 1.3f; d.phaseThresholds = new[] { 0.6f, 0.3f }; d.summonCount = 3;
+        }
+        b.bossPkk.sprite = Spr("Characters/boss_pkk.png");
+        b.bossPkk.projectileSprite = Spr("Pixel/fireball.png");
+        b.bossPkk.summonType = b.underlingA;
+        EditorUtility.SetDirty(b.bossPkk);
+
+        b.bossWard = LoadOrCreate<BossData>(DataDir + "/Bosses/Boss_L7_Ward.asset", overwrite, out c);
+        if (c)
+        {
+            var d = b.bossWard;
+            d.bossName = "WARD BOSS"; d.visualHeight = 3.1f; d.maxHealth = 200; d.moveSpeed = 1.8f; d.preferredDistance = 5f;
+            d.contactDamage = 2; d.contactRadius = 1.1f; d.scoreValue = 1500;
+            d.projectileScale = 1.3f; d.projectileFacesDirection = false; d.projectileSpeed = 5.5f; d.projectileDamage = 1; d.shotSound = Sfx.EnemyShot;
+            d.patterns = new[] { BossPattern.Spiral, BossPattern.Summon, BossPattern.AimedSpread, BossPattern.RadialRing };
+            d.attackCooldown = 1.2f; d.phaseThresholds = new[] { 0.6f, 0.3f }; d.summonCount = 2;
+            d.enrageTint = new Color(1f, 0.6f, 0.8f);
+        }
+        b.bossWard.sprite = Spr("Characters/boss_hospital.png");
+        b.bossWard.projectileSprite = Spr("Pixel/orb_pink.png");
+        b.bossWard.summonType = b.underlingB;
+        EditorUtility.SetDirty(b.bossWard);
+
+        b.bossFinal = LoadOrCreate<BossData>(DataDir + "/Bosses/Boss_L10_Final.asset", overwrite, out c);
+        if (c)
+        {
+            var d = b.bossFinal;
+            d.bossName = "THE FINAL BOSS"; d.visualHeight = 3.6f; d.maxHealth = 320; d.moveSpeed = 2f; d.preferredDistance = 5f;
+            d.contactDamage = 3; d.contactRadius = 1.3f; d.scoreValue = 3000;
+            d.projectileScale = 1.4f; d.projectileFacesDirection = false; d.projectileSpeed = 6.2f; d.projectileDamage = 2; d.shotSound = Sfx.EnemyShot;
+            d.patterns = new[] { BossPattern.Spiral, BossPattern.AimedSpread, BossPattern.Charge, BossPattern.RadialRing, BossPattern.Summon, BossPattern.Burst };
+            d.attackCooldown = 1.0f; d.phaseThresholds = new[] { 0.66f, 0.33f }; d.summonCount = 3;
+            d.enrageTint = new Color(1f, 0.5f, 0.45f);
+        }
+        b.bossFinal.sprite = Spr("Characters/boss_final.png");
+        b.bossFinal.projectileSprite = Spr("Pixel/orb_blue.png");
+        b.bossFinal.summonType = b.underlingB;
+        EditorUtility.SetDirty(b.bossFinal);
+
+        // ---- maps
+        var file = JsonUtility.FromJson<ObstacleFile>(File.ReadAllText("Tools/AssetGen/map_obstacles.json"));
+        string[] ids = { "map_school", "map_hospital", "map_police" };
+        string[] names = { "School & Plaza", "Hospital District", "Police Station & Boardwalk" };
+        string[] music = { "music_school", "music_hospital", "music_police" };
+        string[] story = { "story_school", "story_hospital", "story_police" };
+        string[] portraits = { "npc_neighbor", "npc_nurse", "npc_adul" };
+        Color[] bg = { new Color(0.1f, 0.22f, 0.12f), new Color(0.3f, 0.28f, 0.27f), new Color(0.12f, 0.27f, 0.42f) };
+        StoryLine[][] lines =
+        {
+            new[]
+            {
+                new StoryLine { speaker = "", text = "San Vicente wakes to chaos. Overnight, grinning chrome faces poured in from the tree line and the shore." },
+                new StoryLine { speaker = "", text = "The radios went silent. Everyone ran. Everyone except Adul." },
+                new StoryLine { speaker = "Neighbor", text = "Tinolang may pork cubes..." },
+                new StoryLine { speaker = "", text = "Hold the schoolyard, the church and the plaza. Every one you put down buys the town more time." },
+            },
+            new[]
+            {
+                new StoryLine { speaker = "", text = "The hospital district. Ambulances abandoned mid-call, and the parking lot is crawling with them." },
+                new StoryLine { speaker = "Nurse", text = "Bakit amoy aso?" },
+                new StoryLine { speaker = "", text = "Push through the streets past the gym and the market. Something bigger is waiting here." },
+            },
+            new[]
+            {
+                new StoryLine { speaker = "", text = "The police station by the beachfront. The last ground worth holding." },
+                new StoryLine { speaker = "Adul", text = "May sisig kayo yah?" },
+                new StoryLine { speaker = "", text = "Whatever is leading them is out there. End it, and San Vicente sees morning." },
+            },
+        };
+        b.maps = new MapDefinition[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var m = LoadOrCreate<MapDefinition>(DataDir + "/Maps/" + ids[i] + ".asset", overwrite, out c);
+            m.mapSprite = Spr("Maps/" + ids[i] + ".png");
+            m.music = Clip("Music/" + music[i] + ".wav");
+            m.storyBackground = Spr("Story/" + story[i] + ".jpg");
+            m.storyPortrait = Spr("Portraits/" + portraits[i] + ".png");
+            if (c)
+            {
+                m.displayName = names[i];
+                m.pixelsPerUnit = 50f;
+                m.imageSize = new Vector2(1400, 896);
+                m.backgroundColor = bg[i];
+                m.story = lines[i];
+                ObstacleMap om = System.Array.Find(file.maps, x => x.id == ids[i]);
+                m.playerSpawnPx = new Vector2(om.player[0], om.player[1]);
+                m.bossSpawnPx = new Vector2(om.boss[0], om.boss[1]);
+                var rects = new List<Rect>();
+                for (int r = 0; r + 3 < om.rects.Length; r += 4)
+                    rects.Add(new Rect(om.rects[r], om.rects[r + 1], om.rects[r + 2] - om.rects[r], om.rects[r + 3] - om.rects[r + 1]));
+                m.obstaclesPx = rects.ToArray();
+            }
+            EditorUtility.SetDirty(m);
+            b.maps[i] = m;
+        }
+
+        // ---- levels: 1-5 School (5 = mini boss), 6-7 Hospital (7 = boss), 8-10 Police (10 = main boss)
+        b.levels = new LevelData[10];
+        for (int i = 0; i < 10; i++)
+        {
+            var l = LoadOrCreate<LevelData>(DataDir + "/Levels/Level_" + (i + 1).ToString("00") + ".asset", overwrite, out c);
+            l.levelNumber = i + 1;
+            if (c) ConfigureLevel(l, i, b);
+            EditorUtility.SetDirty(l);
+            b.levels[i] = l;
+        }
+
+        // ---- asset registry
+        b.gameAssets = LoadOrCreate<GameAssets>("Assets/Resources/GameAssets.asset", true, out c);
+        var g = b.gameAssets;
+        g.healSprite = Spr("Pixel/pickup_heal.png");
+        g.rapidSprite = Spr("Pixel/pickup_rapid.png");
+        g.spreadSprite = Spr("Pixel/pickup_spread.png");
+        g.shieldSprite = Spr("Pixel/pickup_shield.png");
+        g.circle = Spr("Pixel/circle.png");
+        g.spark = Spr("Pixel/spark.png");
+        g.square = Spr("Pixel/square.png");
+        g.ring = Spr("Pixel/ring.png");
+        g.shadow = Spr("Pixel/shadow.png");
+        g.orbRed = Spr("Pixel/orb_red.png");
+        g.orbPink = Spr("Pixel/orb_pink.png");
+        g.orbBlue = Spr("Pixel/orb_blue.png");
+        g.fireball = Spr("Pixel/fireball.png");
+        g.font = font;
+        g.fontOutlineMaterial = outlineMat;
+        EditorUtility.SetDirty(g);
+        AssetDatabase.SaveAssets();
+        return b;
+    }
+
+    static void ConfigureLevel(LevelData l, int i, Built b)
+    {
+        var A = b.underlingA;
+        var B = b.underlingB;
+        l.boss = null;
+        l.bossHealthMultiplier = 1f;
+        l.pickupDropChance = 0.12f;
+        switch (i)
+        {
+            case 0: Set(l, 0, "The Schoolyard", new[] { A }, null, 12, 1.5f, 0.8f, 6, 1f, 1f); break;
+            case 1: Set(l, 0, "Church Grounds", new[] { A }, null, 18, 1.3f, 0.7f, 8, 1f, 1.05f); break;
+            case 2: Set(l, 0, "The Plaza", new[] { A }, null, 24, 1.1f, 0.6f, 10, 1.2f, 1.1f); break;
+            case 3: Set(l, 0, "Track & Field", new[] { A }, null, 30, 1.0f, 0.5f, 12, 1.35f, 1.15f); break;
+            case 4:
+                Set(l, 0, "", new[] { A }, null, 0, 4.5f, 3.5f, 5, 1.3f, 1.1f);
+                l.boss = b.bossPkk; l.bossAddsInterval = 4.5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.2f;
+                break;
+            case 5: Set(l, 1, "The Parking Lot", new[] { A }, null, 30, 0.95f, 0.5f, 12, 1.5f, 1.15f); break;
+            case 6:
+                Set(l, 1, "", new[] { A, B }, new[] { 0.6f, 0.4f }, 0, 4.5f, 3.5f, 5, 1.5f, 1.15f);
+                l.boss = b.bossWard; l.bossAddsInterval = 4.5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.2f;
+                break;
+            case 7: Set(l, 2, "The Beachfront", new[] { B }, null, 32, 0.9f, 0.45f, 13, 1.6f, 1.2f); break;
+            case 8: Set(l, 2, "The Boardwalk", new[] { B }, null, 38, 0.8f, 0.4f, 15, 1.8f, 1.25f); break;
+            case 9:
+                Set(l, 2, "", new[] { B }, null, 0, 4f, 3f, 6, 1.8f, 1.2f);
+                l.boss = b.bossFinal; l.bossAddsInterval = 4f; l.bossAddsMaxAlive = 6; l.pickupDropChance = 0.22f;
+                break;
+        }
+    }
+
+    static void Set(LevelData l, int map, string subtitle, EnemyData[] types, float[] weights, int kills,
+        float interval, float minInterval, int maxAlive, float hp, float speed)
+    {
+        l.mapIndex = map;
+        l.subtitle = subtitle;
+        l.enemyTypes = types;
+        l.enemyWeights = weights ?? new float[0];
+        l.killsRequired = kills;
+        l.spawnInterval = interval;
+        l.minSpawnInterval = minInterval;
+        l.maxAlive = maxAlive;
+        l.healthMultiplier = hp;
+        l.speedMultiplier = speed;
+    }
+
+    // ================================================================== prefabs
+    static GameObject SpriteChild(Transform parent, string name, Sprite sprite, Vector3 localPos, int order = 0)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        sr.sortingOrder = order;
+        return go;
+    }
+
+    static GameObject SavePrefab(GameObject go, string path)
+    {
+        var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
+        Object.DestroyImmediate(go);
+        return prefab;
+    }
+
+    static CharacterAnimator AddCharacterVisuals(GameObject root, Sprite sprite, float height)
+    {
+        var shadow = SpriteChild(root.transform, "Shadow", Spr("Pixel/shadow.png"), new Vector3(0, -height * 0.46f, 0));
+        float sw = shadow.GetComponent<SpriteRenderer>().sprite.bounds.size.x;
+        shadow.transform.localScale = Vector3.one * (height * 0.75f / sw);
+        var visual = SpriteChild(root.transform, "Visual", sprite, Vector3.zero);
+        if (sprite != null) visual.transform.localScale = Vector3.one * (height / sprite.bounds.size.y);
+        var anim = root.AddComponent<CharacterAnimator>();
+        anim.body = visual.GetComponent<SpriteRenderer>();
+        anim.shadow = shadow.GetComponent<SpriteRenderer>();
+        anim.rb = root.GetComponent<Rigidbody2D>();
+        return anim;
+    }
+
+    static void CreatePrefabs(Built b)
+    {
+        Directory.CreateDirectory(PrefabDir);
+
+        // player bullet (keeps the original Bullet.prefab asset)
+        var bullet = new GameObject("Bullet");
+        var bs = bullet.AddComponent<Bullet>();
+        bs.fromPlayer = true; bs.speed = 18f; bs.lifeTime = 1.2f; bs.damage = 1; bs.radius = 0.1f;
+        bs.hitColor = new Color(1f, 0.85f, 0.3f);
+        SpriteChild(bullet.transform, "Sprite", Spr("Pixel/bullet.png"), new Vector3(-0.15f, 0, 0), 2000);
+        b.gameAssets.playerBulletPrefab = SavePrefab(bullet, PrefabDir + "/Bullet.prefab");
+
+        var eb = new GameObject("EnemyBullet");
+        var ebs = eb.AddComponent<Bullet>();
+        ebs.fromPlayer = false; ebs.speed = 6f; ebs.lifeTime = 6f; ebs.damage = 1; ebs.radius = 0.13f; ebs.faceDirection = false;
+        ebs.hitColor = new Color(1f, 0.4f, 0.4f);
+        SpriteChild(eb.transform, "Sprite", Spr("Pixel/orb_red.png"), Vector3.zero, 2100);
+        b.gameAssets.enemyBulletPrefab = SavePrefab(eb, PrefabDir + "/EnemyBullet.prefab");
+
+        // enemy (keeps the original Enemy.prefab asset)
+        var enemy = new GameObject("Enemy");
+        enemy.tag = "Enemy";
+        enemy.layer = EnemyLayer;
+        var rb = enemy.AddComponent<Rigidbody2D>();
+        rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; rb.mass = 1f;
+        var col = enemy.AddComponent<CircleCollider2D>();
+        col.radius = b.underlingA.colliderRadius; col.sharedMaterial = b.slippery;
+        AddCharacterVisuals(enemy, b.underlingA.sprite, b.underlingA.visualHeight);
+        var es = enemy.AddComponent<Enemy>();
+        es.data = b.underlingA;
+        b.gameAssets.enemyPrefab = SavePrefab(enemy, PrefabDir + "/Enemy.prefab");
+
+        // boss
+        var boss = new GameObject("Boss");
+        boss.tag = "Enemy";
+        boss.layer = BossLayer;
+        var brb = boss.AddComponent<Rigidbody2D>();
+        brb.bodyType = RigidbodyType2D.Kinematic; brb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        var bcol = boss.AddComponent<CircleCollider2D>();
+        bcol.radius = 1.1f; bcol.isTrigger = true;
+        var banim = AddCharacterVisuals(boss, b.bossPkk.sprite, 3f);
+        banim.bobHeight = 0.12f; banim.swayAngle = 4f; banim.bobSpeed = 6f;
+        boss.AddComponent<BossController>().data = b.bossPkk;
+        b.gameAssets.bossPrefab = SavePrefab(boss, PrefabDir + "/Boss.prefab");
+
+        // pickup
+        var pickup = new GameObject("PickUp");
+        pickup.layer = PickupLayer;
+        var pcol = pickup.AddComponent<CircleCollider2D>();
+        pcol.isTrigger = true; pcol.radius = 0.4f;
+        var psh = SpriteChild(pickup.transform, "Shadow", Spr("Pixel/shadow.png"), new Vector3(0, -0.22f, 0));
+        psh.transform.localScale = Vector3.one * 0.6f;
+        SpriteChild(pickup.transform, "Visual", Spr("Pixel/pickup_heal.png"), new Vector3(0, 0.12f, 0), 50);
+        pickup.AddComponent<PickUp>();
+        b.gameAssets.pickupPrefab = SavePrefab(pickup, PrefabDir + "/PickUp.prefab");
+
+        EditorUtility.SetDirty(b.gameAssets);
+        AssetDatabase.SaveAssets();
+    }
+
+    // ================================================================== shared scene pieces
+    static Camera MakeCamera(float size, Color bg)
+    {
+        var go = new GameObject("Main Camera");
+        go.tag = "MainCamera";
+        go.transform.position = new Vector3(0, 0, -10);
+        var cam = go.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = size;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = bg;
+        cam.nearClipPlane = 0.3f;
+        cam.farClipPlane = 100f;
+        go.AddComponent<AudioListener>();
+        return cam;
+    }
+
+    static void MakeGlobalLight()
+    {
+        var go = new GameObject("Global Light 2D");
+        var light = go.AddComponent<Light2D>();
+        light.lightType = Light2D.LightType.Global;
+        light.intensity = 1f;
+    }
+
+    static AudioManager MakeAudio()
+    {
+        var go = new GameObject("AudioManager");
+        var am = go.AddComponent<AudioManager>();
+        string[] sfx =
+        {
+            "shoot", "reload", "empty", "enemy_hit", "enemy_die", "player_hurt", "pickup", "powerup", "ui_hover", "ui_click",
+            "fireball", "enemy_shot", "explosion", "boss_roar", "dash_warn", "level_clear", "game_over", "victory", "level_start", "typewriter",
+        };
+        am.sfxClips = new AudioClip[sfx.Length];
+        for (int i = 0; i < sfx.Length; i++) am.sfxClips[i] = Clip("SFX/" + sfx[i] + ".wav");
+        am.menuMusic = Clip("Music/music_menu.wav");
+        am.bossMusic = Clip("Music/music_boss.wav");
+        return am;
+    }
+
+    static Canvas MakeCanvas()
+    {
+        var go = new GameObject("Canvas", typeof(RectTransform));
+        var canvas = go.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        var scaler = go.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+        go.AddComponent<GraphicRaycaster>();
+
+        var es = new GameObject("EventSystem");
+        es.AddComponent<EventSystem>();
+        es.AddComponent<StandaloneInputModule>();
+        return canvas;
+    }
+
+    // ---- UI helpers
+    static RectTransform UI(string name, Transform parent)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        go.layer = 5;
+        return (RectTransform)go.transform;
+    }
+
+    static RectTransform Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = pivot;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        return rt;
+    }
+
+    static RectTransform Stretch(RectTransform rt, float l = 0, float r = 0, float t = 0, float b = 0)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = new Vector2(l, b);
+        rt.offsetMax = new Vector2(-r, -t);
+        return rt;
+    }
+
+    static Image Img(string name, Transform parent, Sprite sprite, Color color, bool sliced = false, float ppuMul = 0.3f)
+    {
+        var rt = UI(name, parent);
+        var img = rt.gameObject.AddComponent<Image>();
+        img.sprite = sprite;
+        img.color = color;
+        img.raycastTarget = false;
+        if (sliced)
+        {
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = ppuMul;
+        }
+        return img;
+    }
+
+    static Image Filled(string name, Transform parent, Color color)
+    {
+        var img = Img(name, parent, barFillSprite, color);
+        img.type = Image.Type.Filled;
+        img.fillMethod = Image.FillMethod.Horizontal;
+        img.fillOrigin = 0;
+        img.fillAmount = 1f;
+        return img;
+    }
+
+    static TextMeshProUGUI Txt(string name, Transform parent, string text, float size, Color color,
+        TextAlignmentOptions align = TextAlignmentOptions.Center, bool outline = true, FontStyles style = FontStyles.Bold)
+    {
+        var rt = UI(name, parent);
+        var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
+        t.font = font;
+        if (outline) t.fontSharedMaterial = outlineMat;
+        t.text = text;
+        t.fontSize = size;
+        t.color = color;
+        t.alignment = align;
+        t.fontStyle = style;
+        t.raycastTarget = false;
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.overflowMode = TextOverflowModes.Overflow;
+        return t;
+    }
+
+    static Button Btn(string name, Transform parent, string label, UnityAction action, Vector2 size, float fontSize = 40, bool dark = false)
+    {
+        var img = Img(name, parent, dark ? buttonDarkSprite : buttonSprite, Color.white, true, 0.22f);
+        img.raycastTarget = true;
+        img.rectTransform.sizeDelta = size;
+        var btn = img.gameObject.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        var nav = btn.navigation;
+        nav.mode = Navigation.Mode.None;
+        btn.navigation = nav;
+        if (action != null) UnityEventTools.AddPersistentListener(btn.onClick, action);
+        var fx = img.gameObject.AddComponent<UIButtonFX>();
+        fx.normalSprite = dark ? buttonDarkSprite : buttonSprite;
+        fx.hoverSprite = dark ? buttonSprite : buttonHoverSprite;
+        var t = Txt("Label", img.transform, label, fontSize, Color.white);
+        Stretch(t.rectTransform, 10, 10, 4, 10);
+        var le = img.gameObject.AddComponent<LayoutElement>();
+        le.preferredWidth = size.x;
+        le.preferredHeight = size.y;
+        return btn;
+    }
+
+    static Slider MakeSlider(string name, Transform parent, Vector2 size, Color fill, bool interactive)
+    {
+        var rt = UI(name, parent);
+        rt.sizeDelta = size;
+        var slider = rt.gameObject.AddComponent<Slider>();
+        var bg = Img("Background", rt, barBgSprite, Color.white, true, 0.12f);
+        Stretch(bg.rectTransform);
+        var area = UI("Fill Area", rt);
+        Stretch(area, 6, 6, 6, 6);
+        var f = Img("Fill", area, barFillSprite, fill, true, 0.12f);
+        Stretch(f.rectTransform);
+        slider.fillRect = f.rectTransform;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.value = 1f;
+        slider.transition = Selectable.Transition.None;
+        slider.interactable = interactive;
+        var nav = slider.navigation;
+        nav.mode = Navigation.Mode.None;
+        slider.navigation = nav;
+        if (interactive)
+        {
+            bg.raycastTarget = true;
+            var handleArea = UI("Handle Slide Area", rt);
+            Stretch(handleArea, 14, 14, 0, 0);
+            var h = Img("Handle", handleArea, buttonHoverSprite, Color.white, true, 0.18f);
+            h.raycastTarget = true;
+            h.rectTransform.sizeDelta = new Vector2(30, size.y + 18);
+            slider.handleRect = h.rectTransform;
+            slider.targetGraphic = h;
+        }
+        return slider;
+    }
+
+    static Toggle MakeToggle(string name, Transform parent, string label)
+    {
+        var rt = UI(name, parent);
+        rt.sizeDelta = new Vector2(520, 56);
+        var toggle = rt.gameObject.AddComponent<Toggle>();
+        var box = Img("Box", rt, buttonDarkSprite, Color.white, true, 0.2f);
+        Place(box.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(56, 56));
+        box.raycastTarget = true;
+        var check = Img("Check", box.transform, buttonHoverSprite, Color.white, true, 0.2f);
+        Stretch(check.rectTransform, 10, 10, 10, 10);
+        toggle.graphic = check;
+        toggle.targetGraphic = box;
+        toggle.transition = Selectable.Transition.None;
+        var nav = toggle.navigation;
+        nav.mode = Navigation.Mode.None;
+        toggle.navigation = nav;
+        var t = Txt("Label", rt, label, 34, Color.white, TextAlignmentOptions.MidlineLeft);
+        Stretch(t.rectTransform, 0, 70, 0, 0);
+        return toggle;
+    }
+
+    // The project renders in Linear colour space, where UI alpha blending looks much weaker than the
+    // same alpha in an image editor. Convert a "designer" (gamma) alpha for dark overlays so they
+    // darken the screen as intended.
+    static Color Over(Color c)
+    {
+        if (PlayerSettings.colorSpace == ColorSpace.Linear)
+            c.a = 1f - Mathf.Pow(1f - c.a, 2.2f);
+        return c;
+    }
+
+    static RectTransform Dim(string name, Transform parent, Color color)
+    {
+        var img = Img(name, parent, null, Over(color));
+        img.raycastTarget = true; // block clicks to whatever is behind
+        Stretch(img.rectTransform);
+        return img.rectTransform;
+    }
+
+    static RectTransform Box(Transform parent, Vector2 size, bool light = false)
+    {
+        var img = Img("Box", parent, light ? panelLightSprite : panelSprite, Color.white, true, 0.18f);
+        Place(img.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size);
+        return img.rectTransform;
+    }
+
+    static Image Checker(string name, Transform parent, float height)
+    {
+        var img = Img(name, parent, checkerSprite, Color.white);
+        img.type = Image.Type.Tiled;
+        img.pixelsPerUnitMultiplier = 100f / (height * 1f) * 0.16f;
+        return img;
+    }
+
+    static VerticalLayoutGroup Column(RectTransform rt, float spacing)
+    {
+        var v = rt.gameObject.AddComponent<VerticalLayoutGroup>();
+        v.spacing = spacing;
+        v.childAlignment = TextAnchor.UpperCenter;
+        v.childControlWidth = false;
+        v.childControlHeight = false;
+        v.childForceExpandWidth = false;
+        v.childForceExpandHeight = false;
+        return v;
+    }
+
+    static SettingsPanel MakeSettings(Transform parent)
+    {
+        var root = Dim("Settings", parent, new Color(0, 0, 0, 0.6f));
+        var box = Box(root, new Vector2(720, 640));
+        var title = Txt("Title", box, "SETTINGS", 64, Gold);
+        Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -36), new Vector2(600, 80));
+        var sp = root.gameObject.AddComponent<SettingsPanel>();
+
+        var ml = Txt("MusicLabel", box, "MUSIC", 32, Color.white, TextAlignmentOptions.MidlineLeft);
+        Place(ml.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(560, 40));
+        sp.musicSlider = MakeSlider("MusicSlider", box, new Vector2(560, 34), Red, true);
+        Place((RectTransform)sp.musicSlider.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -196), new Vector2(560, 34));
+        UnityEventTools.AddPersistentListener(sp.musicSlider.onValueChanged, sp.OnMusicChanged);
+
+        var sl = Txt("SfxLabel", box, "SOUND EFFECTS", 32, Color.white, TextAlignmentOptions.MidlineLeft);
+        Place(sl.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -256), new Vector2(560, 40));
+        sp.sfxSlider = MakeSlider("SfxSlider", box, new Vector2(560, 34), Red, true);
+        Place((RectTransform)sp.sfxSlider.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -302), new Vector2(560, 34));
+        UnityEventTools.AddPersistentListener(sp.sfxSlider.onValueChanged, sp.OnSfxChanged);
+
+        sp.shakeToggle = MakeToggle("ShakeToggle", box, "SCREEN SHAKE");
+        Place((RectTransform)sp.shakeToggle.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -370), new Vector2(560, 56));
+        UnityEventTools.AddPersistentListener(sp.shakeToggle.onValueChanged, sp.OnShakeChanged);
+
+        sp.fullscreenToggle = MakeToggle("FullscreenToggle", box, "FULLSCREEN");
+        Place((RectTransform)sp.fullscreenToggle.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -440), new Vector2(560, 56));
+        UnityEventTools.AddPersistentListener(sp.fullscreenToggle.onValueChanged, sp.OnFullscreenChanged);
+
+        var back = Btn("BackButton", box, "BACK", sp.Close, new Vector2(360, 80));
+        Place((RectTransform)back.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(360, 80));
+        root.gameObject.SetActive(false);
+        return sp;
+    }
+
+    // ================================================================== main menu scene
+    static void BuildMenuScene()
+    {
+        Directory.CreateDirectory("Assets/Scenes");
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        var cam = MakeCamera(6f, new Color(0.08f, 0.15f, 0.09f));
+        var bgCtl = cam.gameObject.AddComponent<MenuBackground>();
+        bgCtl.rangeX = 3f; bgCtl.rangeY = 2.5f;
+        MakeGlobalLight();
+        var map = new GameObject("MenuMap");
+        var msr = map.AddComponent<SpriteRenderer>();
+        msr.sprite = Spr("Maps/map_school.png");
+        msr.sortingOrder = -100;
+        MakeAudio();
+
+        var canvas = MakeCanvas();
+        var c = canvas.transform;
+        var menu = canvas.gameObject.AddComponent<MainMenuController>();
+
+        var dim = Img("Dim", c, null, Over(new Color(0.03f, 0.03f, 0.08f, 0.55f)));
+        Stretch(dim.rectTransform);
+        var vig = Img("Vignette", c, Spr("UI/vignette.png"), Over(new Color(0, 0, 0, 0.9f)));
+        Stretch(vig.rectTransform);
+
+        // hero characters on the right
+        var heroes = UI("Heroes", c);
+        Place(heroes, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-120, -20), new Vector2(760, 760));
+        var ua = Img("UnderlingA", heroes, Spr("Characters/underling_a.png"), new Color(1, 1, 1, 0.9f));
+        ua.preserveAspect = true;
+        Place(ua.rectTransform, new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(110, 160), new Vector2(240, 300));
+        ua.rectTransform.localRotation = Quaternion.Euler(0, 0, 12);
+        var ub = Img("UnderlingB", heroes, Spr("Characters/underling_b.png"), new Color(1, 1, 1, 0.9f));
+        ub.preserveAspect = true;
+        Place(ub.rectTransform, new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-90, 210), new Vector2(230, 300));
+        ub.rectTransform.localRotation = Quaternion.Euler(0, 0, -10);
+        var hero = Img("Adul", heroes, Spr("Characters/player.png"), Color.white);
+        hero.preserveAspect = true;
+        Place(hero.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(440, 560));
+        var gun = Img("Gun", hero.transform, Spr("Pixel/gun.png"), Color.white);
+        gun.preserveAspect = true;
+        Place(gun.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(210, -150), new Vector2(220, 110));
+        gun.rectTransform.localRotation = Quaternion.Euler(0, 0, 18);
+        menu.heroImage = hero.rectTransform;
+
+        // title
+        var title = UI("Title", c);
+        Place(title, new Vector2(0, 1), new Vector2(0, 1), new Vector2(110, -90), new Vector2(980, 300));
+        var ct = Checker("CheckerTop", title, 26);
+        Place(ct.rectTransform, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(820, 26));
+        var tt = Txt("TitleText", title, "CalGalDelParPan", 124, Color.white, TextAlignmentOptions.TopLeft);
+        Place(tt.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -34), new Vector2(980, 150));
+        var st = Txt("Subtitle", title, "SAN VICENTE SURVIVAL SHOOTER", 38, Gold, TextAlignmentOptions.TopLeft);
+        Place(st.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(6, -180), new Vector2(980, 50));
+        var cb = Checker("CheckerBottom", title, 26);
+        Place(cb.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -240), new Vector2(820, 26));
+        menu.titleBlock = title;
+
+        // buttons
+        var col = UI("Buttons", c);
+        Place(col, new Vector2(0, 0.5f), new Vector2(0, 1), new Vector2(120, 40), new Vector2(520, 560));
+        var v = Column(col, 22);
+        v.childAlignment = TextAnchor.UpperLeft;
+        Btn("PlayButton", col, "PLAY", menu.Play, new Vector2(500, 92), 48);
+        var cont = Btn("ContinueButton", col, "CONTINUE", menu.Continue, new Vector2(500, 80), 34, true);
+        menu.continueButton = cont;
+        menu.continueLabel = cont.GetComponentInChildren<TextMeshProUGUI>();
+        Btn("SettingsButton", col, "SETTINGS", menu.OpenSettings, new Vector2(500, 80), 34, true);
+        Btn("HowToButton", col, "HOW TO PLAY", menu.OpenHowTo, new Vector2(500, 80), 34, true);
+        Btn("QuitButton", col, "QUIT", menu.Quit, new Vector2(500, 80), 34, true);
+
+        var hs = Txt("HighScore", c, "HIGH SCORE 0", 30, Gold, TextAlignmentOptions.BottomLeft);
+        Place(hs.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(120, 40), new Vector2(700, 40));
+        menu.highScoreText = hs;
+        var credits = Txt("Credits", c, "A game by Cala-or · Delos Reyes · Galapon · Panotolan · Parpan", 22, new Color(1, 1, 1, 0.75f), TextAlignmentOptions.BottomRight);
+        Place(credits.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 30), new Vector2(1000, 32));
+
+        // how to play
+        var how = Dim("HowToPlay", c, new Color(0, 0, 0, 0.65f));
+        var hbox = Box(how, new Vector2(1180, 760));
+        var ht = Txt("Title", hbox, "HOW TO PLAY", 64, Gold);
+        Place(ht.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(900, 80));
+        var controls = Txt("Controls", hbox,
+            "<color=#FFD84A>WASD / ARROWS</color>   Move\n" +
+            "<color=#FFD84A>MOUSE</color>   Aim\n" +
+            "<color=#FFD84A>LEFT CLICK / CTRL</color>   Shoot\n" +
+            "<color=#FFD84A>R</color>   Reload\n" +
+            "<color=#FFD84A>ESC</color>   Pause\n\n" +
+            "Survive 10 levels across the school, the hospital and the police station. " +
+            "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you.",
+            32, Color.white, TextAlignmentOptions.TopLeft, true, FontStyles.Normal);
+        controls.textWrappingMode = TextWrappingModes.Normal;
+        Place(controls.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(70, -140), new Vector2(620, 520));
+        string[] pick = { "pickup_heal", "pickup_rapid", "pickup_spread", "pickup_shield" };
+        string[] pickText = { "HEAL  +3 HP", "RAPID FIRE", "SPREAD SHOT", "SHIELD" };
+        for (int i = 0; i < 4; i++)
+        {
+            var icon = Img("Pickup" + i, hbox, Spr("Pixel/" + pick[i] + ".png"), Color.white);
+            Place(icon.rectTransform, new Vector2(1, 1), new Vector2(0, 1), new Vector2(-430, -150 - i * 100), new Vector2(76, 76));
+            var lbl = Txt("PickupLabel" + i, hbox, pickText[i], 30, Color.white, TextAlignmentOptions.MidlineLeft);
+            Place(lbl.rectTransform, new Vector2(1, 1), new Vector2(0, 1), new Vector2(-336, -158 - i * 100), new Vector2(320, 60));
+        }
+        var hback = Btn("BackButton", hbox, "BACK", menu.CloseHowTo, new Vector2(360, 80));
+        Place((RectTransform)hback.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(360, 80));
+        how.gameObject.SetActive(false);
+        menu.howToPanel = how.gameObject;
+
+        menu.settingsPanel = MakeSettings(c).gameObject;
+
+        EditorSceneManager.SaveScene(scene, MenuScenePath);
+    }
+
+    // ================================================================== gameplay scene
+    static void BuildGameScene(Built b)
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var cam = MakeCamera(4.6f, b.maps[0].backgroundColor);
+        var camCtl = cam.gameObject.AddComponent<CameraController>();
+        MakeGlobalLight();
+        MakeAudio();
+
+        // ---- maps
+        var mapRoots = new MapRuntime[3];
+        string[] mapNames = { "Map_School", "Map_Hospital", "Map_Police" };
+        for (int i = 0; i < 3; i++)
+        {
+            var go = new GameObject(mapNames[i]);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = b.maps[i].mapSprite;
+            sr.sortingOrder = -30000;
+            var mr = go.AddComponent<MapRuntime>();
+            mr.definition = b.maps[i];
+            mr.mapRenderer = sr;
+            mr.RebuildWalls();
+            go.SetActive(i == 0);
+            mapRoots[i] = mr;
+        }
+
+        // ---- player
+        var player = new GameObject("Player");
+        player.tag = "Player";
+        player.layer = PlayerLayer;
+        player.transform.position = b.maps[0].PxToWorld(b.maps[0].playerSpawnPx);
+        var prb = player.AddComponent<Rigidbody2D>();
+        prb.gravityScale = 0f; prb.freezeRotation = true; prb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        prb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; prb.mass = 2f;
+        var pcol = player.AddComponent<CircleCollider2D>();
+        pcol.radius = 0.36f; pcol.sharedMaterial = b.slippery;
+        var panim = AddCharacterVisuals(player, Spr("Characters/player.png"), 1.15f);
+        panim.sortingOffset = 1;
+
+        var aimPivot = new GameObject("AimPivot").transform;
+        aimPivot.SetParent(player.transform, false);
+        aimPivot.localPosition = new Vector3(0, -0.12f, 0);
+        var gun = SpriteChild(aimPivot, "Gun", Spr("Pixel/gun.png"), new Vector3(0.48f, 0, 0));
+        var firePoint = new GameObject("FirePoint").transform;
+        firePoint.SetParent(gun.transform, false);
+        firePoint.localPosition = new Vector3(0.42f, 0.02f, 0);
+        var flash = SpriteChild(gun.transform, "MuzzleFlash", Spr("Pixel/muzzle_flash.png"), new Vector3(0.6f, 0.02f, 0), 2500);
+        flash.SetActive(false);
+        var shield = SpriteChild(player.transform, "Shield", Spr("Pixel/ring.png"), Vector3.zero, 2400);
+        shield.GetComponent<SpriteRenderer>().color = new Color(0.35f, 1f, 0.6f, 0.8f);
+        shield.transform.localScale = Vector3.one * 1.5f;
+        shield.SetActive(false);
+
+        var pc = player.AddComponent<PlayerController>();
+        pc.moveSpeed = 5f;
+        var ps = player.AddComponent<PlayerShooting>();
+        ps.bulletPrefab = b.gameAssets.playerBulletPrefab;
+        ps.firePoint = firePoint;
+        ps.aimPivot = aimPivot;
+        ps.gunRenderer = gun.GetComponent<SpriteRenderer>();
+        ps.muzzleFlash = flash;
+        var ph = player.AddComponent<PlayerHealth>();
+        ph.shieldVisual = shield;
+        camCtl.target = player.transform;
+
+        // ---- systems
+        var gmGo = new GameObject("GameManager");
+        var gm = gmGo.AddComponent<GameManager>();
+        var spawnerGo = new GameObject("Spawner");
+        var spawner = spawnerGo.AddComponent<EnemySpawner>();
+        spawner.enemyPrefab = b.gameAssets.enemyPrefab;
+        var pathfinder = new GameObject("Pathfinder").AddComponent<Pathfinder>();
+        new GameObject("FXManager").AddComponent<FXManager>();
+        var lmGo = new GameObject("LevelManager");
+        var lm = lmGo.AddComponent<LevelManager>();
+        lm.levels = b.levels;
+        lm.maps = mapRoots;
+        lm.player = pc;
+        lm.spawner = spawner;
+        lm.pathfinder = pathfinder;
+        lm.cameraController = camCtl;
+
+        // ---- UI
+        var canvas = MakeCanvas();
+        var c = canvas.transform;
+        var ui = canvas.gameObject.AddComponent<UIManager>();
+        BuildHud(c, ui);
+        lm.story = BuildStory(c);
+        BuildPause(c, ui, gm);
+        BuildEndPanels(c, ui, gm);
+        var cross = Img("Crosshair", c, Spr("Pixel/crosshair.png"), Color.white);
+        Place(cross.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(52, 52));
+        ui.crosshair = cross.rectTransform;
+
+        gm.pauseMenuPanel = ui.pausePanel;
+        gm.gameOverPanel = ui.gameOverPanel;
+
+        EditorSceneManager.SaveScene(scene, GameScenePath);
+    }
+
+    static void BuildHud(Transform c, UIManager ui)
+    {
+        var hud = Stretch(UI("HUD", c));
+        ui.hudGroup = hud.gameObject.AddComponent<CanvasGroup>();
+        ui.hudGroup.blocksRaycasts = false;
+
+        // damage vignette (behind everything else in the HUD)
+        var flash = Img("DamageFlash", hud, Spr("UI/vignette.png"), new Color(0.9f, 0.08f, 0.1f, 0f));
+        Stretch(flash.rectTransform);
+        ui.damageFlash = flash;
+
+        // health (bottom-left), as in the storyboard: heart badge + red bar
+        var hg = UI("HealthGroup", hud);
+        Place(hg, Vector2.zero, Vector2.zero, new Vector2(36, 34), new Vector2(600, 110));
+        var slider = MakeSlider("HealthSlider", hg, new Vector2(460, 44), Red, false);
+        var srt = (RectTransform)slider.transform;
+        Place(srt, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(80, -12), new Vector2(460, 44));
+        var trail = Filled("Trail", srt, new Color(1f, 0.85f, 0.45f));
+        Stretch(trail.rectTransform, 6, 6, 6, 6);
+        trail.transform.SetSiblingIndex(1);
+        var hb = hg.gameObject.AddComponent<HealthBarUI>();
+        hb.healthSlider = slider;
+        hb.trailFill = trail;
+        hb.fillImage = slider.fillRect.GetComponent<Image>();
+        var htxt = Txt("Health", srt, "10 / 10", 28, Color.white);
+        Stretch(htxt.rectTransform, 0, 0, 0, 2);
+        hb.healthText = htxt;
+        var badge = Img("HeartBadge", hg, Spr("UI/heart_badge.png"), Color.white);
+        Place(badge.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, -12), new Vector2(104, 104));
+        ui.healthBar = hb;
+
+        // power-ups above the health bar
+        var pw = UI("PowerUps", hg);
+        Place(pw, new Vector2(0, 1), new Vector2(0, 0), new Vector2(110, -8), new Vector2(300, 50));
+        var hl = pw.gameObject.AddComponent<HorizontalLayoutGroup>();
+        hl.spacing = 12; hl.childControlWidth = false; hl.childControlHeight = false; hl.childForceExpandWidth = false;
+        Image Power(string n, string sprite, Color col, out Image fill)
+        {
+            var icon = Img(n, pw, Spr("Pixel/" + sprite + ".png"), Color.white);
+            icon.rectTransform.sizeDelta = new Vector2(46, 46);
+            var bg = Img("TimerBg", icon.transform, barBgSprite, Color.white, true, 0.1f);
+            Place(bg.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0, -2), new Vector2(46, 10));
+            fill = Filled("Timer", bg.transform, col);
+            Stretch(fill.rectTransform, 2, 2, 2, 2);
+            icon.gameObject.SetActive(false);
+            return icon;
+        }
+        ui.rapidIcon = Power("RapidFire", "pickup_rapid", Gold, out ui.rapidFill);
+        ui.spreadIcon = Power("SpreadShot", "pickup_spread", new Color(0.4f, 0.6f, 1f), out ui.spreadFill);
+        ui.shieldIcon = Power("Shield", "pickup_shield", new Color(0.35f, 0.95f, 0.6f), out ui.shieldFill);
+
+        // ammo (bottom-right)
+        var ag = Img("AmmoGroup", hud, panelSprite, Color.white, true, 0.18f);
+        Place(ag.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-36, 34), new Vector2(330, 116));
+        var al = Txt("AmmoLabel", ag.transform, "AMMO", 22, new Color(1, 1, 1, 0.6f), TextAlignmentOptions.TopLeft, false);
+        Place(al.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(26, -14), new Vector2(200, 30));
+        var bi = Img("BulletIcon", ag.transform, Spr("UI/icon_bullet.png"), Color.white);
+        Place(bi.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(28, -12), new Vector2(22, 44));
+        var at = Txt("Ammo", ag.transform, "12 / 12", 54, Color.white, TextAlignmentOptions.MidlineRight);
+        Place(at.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-26, -10), new Vector2(250, 64));
+        ui.ammoText = at;
+        var rg = UI("ReloadBar", ag.transform);
+        Place(rg, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(280, 12));
+        var rbg = Img("Bg", rg, barBgSprite, Color.white, true, 0.1f);
+        Stretch(rbg.rectTransform);
+        ui.reloadFill = Filled("Fill", rg, Gold);
+        Stretch(ui.reloadFill.rectTransform, 2, 2, 2, 2);
+        ui.reloadGroup = rg.gameObject;
+        var rh = Txt("ReloadHint", hud, "R  RELOAD", 20, new Color(1, 1, 1, 0.55f), TextAlignmentOptions.BottomRight, false);
+        Place(rh.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 154), new Vector2(300, 28));
+
+        // level / objective (top-left)
+        var lg = Img("LevelGroup", hud, panelSprite, Color.white, true, 0.18f);
+        Place(lg.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -30), new Vector2(480, 158));
+        var lt = Txt("Level", lg.transform, "LEVEL 1", 50, Color.white, TextAlignmentOptions.TopLeft);
+        Place(lt.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(26, -14), new Vector2(430, 60));
+        ui.levelText = lt;
+        var mt = Txt("Map", lg.transform, "SCHOOL & PLAZA", 24, Gold, TextAlignmentOptions.TopLeft, false);
+        Place(mt.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -72), new Vector2(430, 30));
+        ui.mapText = mt;
+        var sk = Img("SkullIcon", lg.transform, Spr("UI/icon_skull.png"), Color.white);
+        Place(sk.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 22), new Vector2(34, 30));
+        var ot = Txt("Objective", lg.transform, "DEFEAT 0 / 12", 28, Color.white, TextAlignmentOptions.BottomLeft);
+        Place(ot.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(74, 18), new Vector2(380, 38));
+        ui.objectiveText = ot;
+
+        // score (top-right)
+        var sg = Img("ScoreGroup", hud, panelSprite, Color.white, true, 0.18f);
+        Place(sg.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-36, -30), new Vector2(380, 158));
+        var sl = Txt("ScoreLabel", sg.transform, "SCORE", 22, new Color(1, 1, 1, 0.6f), TextAlignmentOptions.TopRight, false);
+        Place(sl.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-26, -14), new Vector2(300, 30));
+        var sv = Txt("Score", sg.transform, "0", 62, Gold, TextAlignmentOptions.TopRight);
+        Place(sv.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-26, -40), new Vector2(330, 70));
+        ui.scoreText = sv;
+        var best = Txt("Best", sg.transform, "BEST 0", 22, new Color(1, 1, 1, 0.7f), TextAlignmentOptions.BottomRight, false);
+        Place(best.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-26, 16), new Vector2(300, 30));
+        ui.highScoreText = best;
+
+        // boss bar (top-centre): red pixel name over a long bar with a pixel heart, as in the storyboard
+        var bg2 = UI("BossGroup", hud);
+        Place(bg2, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -26), new Vector2(1000, 130));
+        var bn = Txt("BossName", bg2, "PKK BOSS", 52, new Color(0.96f, 0.26f, 0.26f));
+        Place(bn.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(40, 0), new Vector2(800, 60));
+        ui.bossNameText = bn;
+        var bar = Img("BossBar", bg2, barBgSprite, Color.white, true, 0.1f);
+        Place(bar.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(40, -66), new Vector2(880, 44));
+        ui.bossTrail = Filled("Trail", bar.transform, new Color(1f, 0.85f, 0.5f));
+        Stretch(ui.bossTrail.rectTransform, 6, 6, 6, 6);
+        ui.bossFill = Filled("Fill", bar.transform, new Color(0.62f, 0.52f, 0.78f));
+        Stretch(ui.bossFill.rectTransform, 6, 6, 6, 6);
+        var heart = Img("BossHeart", bg2, Spr("UI/icon_boss_heart.png"), Color.white);
+        Place(heart.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(-440, -50), new Vector2(96, 84));
+        ui.bossGroup = bg2.gameObject;
+
+        // level banner (centre)
+        var banner = UI("Banner", c);
+        Place(banner, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(2400, 230));
+        ui.bannerGroup = banner.gameObject.AddComponent<CanvasGroup>();
+        ui.bannerGroup.blocksRaycasts = false;
+        var bbg = Img("Bg", banner, null, Over(new Color(0.04f, 0.04f, 0.08f, 0.72f)));
+        Stretch(bbg.rectTransform);
+        var top = Checker("CheckerTop", banner, 18);
+        Place(top.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 0), Vector2.zero, new Vector2(2400, 18));
+        var bot = Checker("CheckerBottom", banner, 18);
+        Place(bot.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), Vector2.zero, new Vector2(2400, 18));
+        var btitle = Txt("Title", banner, "LEVEL 1", 112, Color.white);
+        Place(btitle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 26), new Vector2(1600, 130));
+        ui.bannerTitle = btitle;
+        var bsub = Txt("Subtitle", banner, "", 38, Gold);
+        Place(bsub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -62), new Vector2(1600, 50));
+        ui.bannerSubtitle = bsub;
+    }
+
+    static StoryDialogUI BuildStory(Transform c)
+    {
+        var root = UI("Story", c);
+        Stretch(root);
+        root.gameObject.AddComponent<CanvasGroup>();
+        var blocker = root.gameObject.AddComponent<Image>();
+        blocker.color = Color.black;
+        var story = root.gameObject.AddComponent<StoryDialogUI>();
+        story.root = root.gameObject;
+
+        var bg = Img("Background", root, null, Color.white);
+        Stretch(bg.rectTransform);
+        var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        fit.aspectRatio = 16f / 9f;
+        story.background = bg;
+        var shade = Img("Shade", root, Spr("UI/vignette.png"), Over(new Color(0, 0, 0, 0.6f)));
+        Stretch(shade.rectTransform);
+
+        var titleBar = Img("MapTitleBar", root, null, Over(new Color(0.04f, 0.04f, 0.08f, 0.75f)));
+        Place(titleBar.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -50), new Vector2(900, 90));
+        var tch = Checker("Checker", titleBar.transform, 14);
+        Place(tch.rectTransform, new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, new Vector2(900, 14));
+        var mt = Txt("MapTitle", titleBar.transform, "SCHOOL & PLAZA", 52, Color.white, TextAlignmentOptions.MidlineLeft);
+        Stretch(mt.rectTransform, 60, 20, 0, 4);
+        story.mapTitle = mt;
+        var skip = Txt("SkipHint", root, "ESC  SKIP", 24, new Color(1, 1, 1, 0.7f), TextAlignmentOptions.TopRight, false);
+        Place(skip.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -40), new Vector2(300, 30));
+
+        // portrait card (left), like the reference: a framed picture beside the speech box
+        var frame = Img("PortraitFrame", root, panelLightSprite, Color.white, true, 0.18f);
+        Place(frame.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(70, 50), new Vector2(430, 470));
+        var portrait = Img("Portrait", frame.transform, null, Color.white);
+        Stretch(portrait.rectTransform, 16, 16, 16, 16);
+        portrait.preserveAspect = true;
+        story.portrait = portrait;
+        story.portraitFrame = frame.gameObject;
+
+        var box = Img("TextBox", root, panelLightSprite, Color.white, true, 0.18f);
+        Place(box.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(540, 60), new Vector2(1310, 290));
+        var tag = Img("SpeakerTag", box.transform, buttonSprite, Color.white, true, 0.2f);
+        Place(tag.rectTransform, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(40, 0), new Vector2(320, 64));
+        var sp = Txt("Speaker", tag.transform, "NEIGHBOR", 34, Color.white);
+        Stretch(sp.rectTransform, 10, 10, 2, 8);
+        story.speakerTag = tag.gameObject;
+        story.speakerText = sp;
+        var body = Txt("Body", box.transform, "", 44, new Color(0.08f, 0.08f, 0.12f), TextAlignmentOptions.TopLeft, false);
+        body.textWrappingMode = TextWrappingModes.Normal;
+        Stretch(body.rectTransform, 50, 50, 56, 50);
+        story.bodyText = body;
+        var hint = Txt("Continue", box.transform, "CLICK  >>", 26, Red, TextAlignmentOptions.BottomRight, false);
+        Place(hint.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-36, 18), new Vector2(300, 34));
+        story.continueHint = hint;
+        root.gameObject.SetActive(false);
+        return story;
+    }
+
+    static void BuildPause(Transform c, UIManager ui, GameManager gm)
+    {
+        var root = Dim("PauseMenu", c, new Color(0.02f, 0.02f, 0.06f, 0.7f));
+        var box = Box(root, new Vector2(620, 700));
+        var title = Txt("Title", box, "PAUSED", 80, Gold);
+        Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -36), new Vector2(560, 100));
+        var col = UI("Buttons", box);
+        Place(col, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -170), new Vector2(440, 420));
+        Column(col, 20);
+        Btn("ResumeButton", col, "RESUME", gm.Resume, new Vector2(420, 84), 40);
+        Btn("SettingsButton", col, "SETTINGS", ui.OpenSettings, new Vector2(420, 76), 34, true);
+        Btn("MainMenuButton", col, "MAIN MENU", gm.LoadMainMenu, new Vector2(420, 76), 34, true);
+        Btn("QuitButton", col, "QUIT", gm.QuitGame, new Vector2(420, 76), 34, true);
+        var hint = Txt("Hint", box, "ESC to resume", 22, new Color(1, 1, 1, 0.55f), TextAlignmentOptions.Bottom, false);
+        Place(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(500, 30));
+        root.gameObject.SetActive(false);
+        ui.pausePanel = root.gameObject;
+        ui.settingsPanel = MakeSettings(c).gameObject;
+    }
+
+    static void BuildEndPanels(Transform c, UIManager ui, GameManager gm)
+    {
+        // Game Over
+        var go = Dim("Game Over", c, new Color(0.18f, 0.0f, 0.02f, 0.78f));
+        var box = Box(go, new Vector2(820, 720));
+        var t = Txt("Title", box, "GAME OVER", 112, Red);
+        Place(t.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(780, 130));
+        ui.gameOverScore = Txt("FinalScore", box, "FINAL SCORE 0", 44, Color.white);
+        Place(ui.gameOverScore.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -180), new Vector2(760, 56));
+        ui.gameOverDetail = Txt("Detail", box, "", 30, new Color(1, 1, 1, 0.8f), TextAlignmentOptions.Top, false);
+        Place(ui.gameOverDetail.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -250), new Vector2(760, 90));
+        var col = UI("Buttons", box);
+        Place(col, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(460, 300));
+        var v = Column(col, 18);
+        v.childAlignment = TextAnchor.LowerCenter;
+        Btn("RetryButton", col, "RETRY LEVEL", gm.RetryLevel, new Vector2(440, 84), 40);
+        Btn("RestartButton", col, "RESTART", gm.RestartGame, new Vector2(440, 76), 34, true);
+        Btn("MainMenuButton", col, "MAIN MENU", gm.LoadMainMenu, new Vector2(440, 76), 34, true);
+        go.gameObject.SetActive(false);
+        ui.gameOverPanel = go.gameObject;
+
+        // Victory
+        var vic = Dim("Victory", c, new Color(0.02f, 0.05f, 0.1f, 0.78f));
+        var vbox = Box(vic, new Vector2(980, 760));
+        var vch = Checker("Checker", vbox, 22);
+        Place(vch.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(900, 22));
+        var vt = Txt("Title", vbox, "VICTORY!", 120, Gold);
+        Place(vt.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -56), new Vector2(900, 140));
+        var vs = Txt("Subtitle", vbox, "San Vicente sees morning.", 40, Color.white, TextAlignmentOptions.Center, true, FontStyles.Italic);
+        Place(vs.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -200), new Vector2(900, 56));
+        ui.victoryScore = Txt("FinalScore", vbox, "FINAL SCORE 0", 46, Color.white);
+        Place(ui.victoryScore.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -290), new Vector2(900, 60));
+        ui.victoryDetail = Txt("Detail", vbox, "", 30, new Color(1, 1, 1, 0.8f), TextAlignmentOptions.Top, false);
+        Place(ui.victoryDetail.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -360), new Vector2(900, 50));
+        var vcol = UI("Buttons", vbox);
+        Place(vcol, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 44), new Vector2(460, 200));
+        var vv = Column(vcol, 18);
+        vv.childAlignment = TextAnchor.LowerCenter;
+        Btn("PlayAgainButton", vcol, "PLAY AGAIN", gm.RestartGame, new Vector2(440, 84), 40);
+        Btn("MainMenuButton", vcol, "MAIN MENU", gm.LoadMainMenu, new Vector2(440, 76), 34, true);
+        vic.gameObject.SetActive(false);
+        ui.victoryPanel = vic.gameObject;
+    }
+}

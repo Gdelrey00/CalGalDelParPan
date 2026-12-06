@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18b5c286ef163c540b57f7fe6ea00765, type: 3}
+  m_Name: UnderlingB
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyData
+  displayName: Elite Underling
+  sprite: {fileID: 21300000, guid: f45faaa6fad8eb340935b4f151914d88, type: 3}
+  visualHeight: 1.15
+  colliderRadius: 0.4
+  maxHealth: 5
+  moveSpeed: 2.6
+  contactDamage: 2
+  attackCooldown: 0.9
+  detectionRange: 60
+  scoreValue: 20
+  knockbackResistance: 0.35
+  weaveAmount: 0.2
+  ability: 1
+  attackRange: 4
+  abilityCooldown: 3.2
+  windUpTime: 0.5
+  lungeSpeed: 10
+  lungeDuration: 0.35
+  projectileSprite: {fileID: 0}
+  projectileSpeed: 6
+  projectileDamage: 1

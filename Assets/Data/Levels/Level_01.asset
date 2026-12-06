@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b14a6ae69974a6541ab0169da7aac5f5, type: 3}
+  m_Name: Level_01
+  m_EditorClassIdentifier: Assembly-CSharp::LevelData
+  levelNumber: 1
+  subtitle: The Schoolyard
+  mapIndex: 0
+  enemyTypes:
+  - {fileID: 11400000, guid: 81f1f2e68d493be4ab7028f65c56cc72, type: 2}
+  enemyWeights: []
+  killsRequired: 12
+  spawnInterval: 1.5
+  minSpawnInterval: 0.8
+  maxAlive: 6
+  healthMultiplier: 1
+  speedMultiplier: 1
+  pickupDropChance: 0.12
+  boss: {fileID: 0}
+  bossHealthMultiplier: 1
+  bossAddsInterval: 5
+  bossAddsMaxAlive: 4
