@@ -11,14 +11,92 @@ Developers (from the GDD): Cala-or · Delos Reyes · Galapon · Panotolan · Par
 
 ---
 
-## 1. Install and run
+## 1. Install and run (group members, read this first)
 
-**Requirements:** Unity Hub with **Unity 6000.6.11f1** (any Unity 6.x with URP 17 should also work), Windows PC.
+### What you need
 
-1. Open Unity Hub → **Add** → select this folder (the one containing `Assets/`, `Packages/`, `ProjectSettings/`).
-2. Open the project. The first import takes a few minutes.
-3. Open `Assets/Scenes/MainMenu.unity` and press **Play**.
-   You can also open `Assets/barilgame.unity` (the GDD's scene name) and press Play to start straight at Level 1.
+| Tool | Version | Why |
+|---|---|---|
+| **Unity Editor** | **6000.6.11f1** exactly, installed through Unity Hub | The project, URP 17.6 and its packages were made with this version. An older Unity 6 (for example 6000.0 LTS) can fail to compile and show an empty game. |
+| **Git** | any recent version | To clone and pull the project |
+| **Git LFS** | 3.x ([git-lfs.com](https://git-lfs.com); included with Git for Windows and GitHub Desktop) | **Every image, sound and font (142 files) is stored with Git LFS.** Without it you get tiny placeholder files and every sprite, map and sound is missing. |
+
+Unity downloads the packages listed in `Packages/manifest.json` (URP, TextMesh Pro, Input System…) by itself the
+first time the project opens. Nothing else needs installing.
+
+### First-time setup
+
+```powershell
+git lfs install
+git clone https://github.com/Gdelrey00/CalGalDelParPan.git
+cd CalGalDelParPan
+git lfs pull
+```
+
+> **Do not use GitHub's green "Code → Download ZIP" button.** The ZIP contains Git LFS placeholders instead of the
+> real images and audio, so the game opens with an empty scene.
+
+Then:
+
+1. **Unity Hub → Add → Add project from disk** and pick the `CalGalDelParPan` folder (the one containing `Assets/`,
+   `Packages/` and `ProjectSettings/`). Hub should show **6000.6.11f1** next to it; install that version if Hub asks.
+2. Open the project. The first import takes several minutes while Unity builds its `Library` cache.
+3. The **Main Menu** scene opens automatically. If it doesn't, open `Assets/Scenes/MainMenu.unity`
+   (or use the menu **CalGalDelParPan → Open Main Menu Scene**).
+4. Press **Play**. To jump straight into Level 1 you can instead open `Assets/barilgame.unity` (the GDD's scene name) and press Play.
+5. Optional: run **CalGalDelParPan → Check Project Setup**. Every line should say **OK**.
+
+> **Why was the scene blank before?** Unity stores "the last scene you had open" in the `Library` folder, which
+> is not on GitHub. A fresh clone therefore opens an empty **Untitled** scene even though all the scenes are there.
+> The project now opens the Main Menu automatically in that case. If the scene still looks empty or sprites are
+> missing, see *Troubleshooting* below.
+
+### Getting updates
+
+```powershell
+git switch main
+git pull
+git lfs pull
+```
+
+Close Unity before pulling changes to scenes, or let Unity reload the scene when it asks.
+
+### Git workflow for the group
+
+- `main` always holds the working game. Don't commit to it directly; work on a branch:
+  ```powershell
+  git switch main
+  git pull
+  git switch -c your-name/what-you-are-doing
+  ```
+- Commit often, with **both** each asset and its `.meta` file (Unity's ID for the asset). A missing `.meta` breaks
+  every reference to that asset on other people's computers.
+- Save the scene in Unity (**Ctrl+S**) before committing; unsaved scene changes are not in the file.
+- Push your branch and open a Pull Request into `main`:
+  ```powershell
+  git add -A
+  git commit -m "Describe the change"
+  git push -u origin your-name/what-you-are-doing
+  ```
+- Avoid two people editing the same scene (`barilgame.unity`, `MainMenu.unity`) at the same time. Scene merges
+  are painful. Tell the group before you edit a scene.
+- **CalGalDelParPan → Build Everything** regenerates both scenes from code. Run it only if you mean to, and commit
+  the result.
+- Never force-push (`git push --force`) to `main`.
+- Never commit `Library/`, `Temp/`, `Logs/`, `UserSettings/`, `obj/`, `Build/`, `*.csproj` or `*.sln`; `.gitignore`
+  already excludes them.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Empty scene called **Untitled**, Hierarchy only shows a camera or nothing | No scene opened yet (fresh `Library`) | Open `Assets/Scenes/MainMenu.unity`, or **CalGalDelParPan → Open Main Menu Scene** |
+| Scene opens but there are no characters, maps, icons or sounds; Console says files are "Git LFS placeholders" or "Could not create asset from … .png" | Git LFS files weren't downloaded (no Git LFS, or Download ZIP) | `git lfs install` then `git lfs pull` in the project folder; return to Unity |
+| A `.png` in `Assets/Art` is only about 130 bytes | Same as above | Same as above |
+| Many red compile errors; nothing works | Wrong Unity version | Open with **6000.6.11f1** from Unity Hub |
+| "Missing (Script)" on objects, or pink or missing sprites after pulling | Someone committed an asset without its `.meta`, or you have local unsaved changes | `git status`, then `git pull` again; ask the author to commit the `.meta` files |
+| Packages fail to resolve | First open needs internet access to download Unity packages | Connect to the internet and reopen the project; if it persists, delete the `Library` folder (not tracked) and reopen |
+| Text shows as squares or is missing | TextMesh Pro font not imported | The font is in the repository under `Assets/TextMesh Pro`; run `git lfs pull` |
 
 **Build a standalone game:** File → Build Profiles → Windows → Build. The scene list is already set:
 `Scenes/MainMenu` (index 0) then `barilgame` (index 1).
@@ -112,7 +190,8 @@ Assets/
     Companion/ CompanionController (reusable ally AI), CompanionManager (summon rules), CompanionHUD, CompanionData
     FX/        FXManager, CharacterAnimator, SimpleParticle
     UI/        UIManager, HealthBarUI, StoryDialogUI, MainMenuController, SettingsPanel, UIButtonFX, MenuBackground
-    Editor/    GameBuilder (menu: CalGalDelParPan > Build Everything / Rebuild Data)
+    Editor/    GameBuilder (menu: CalGalDelParPan > Build Everything / Rebuild Data),
+               ProjectSetupCheck (opens the Main Menu on a fresh clone, detects missing Git LFS files)
   Data/        ScriptableObject configs: Enemies/, Bosses/, Levels/Level_01..10, Maps/, Companion/SupportCompanion
   Prefabs/     Bullet, EnemyBullet, Enemy, Boss, PickUp, SupportCompanion
   Resources/   GameAssets.asset (runtime registry for prefabs, sprites, font)
