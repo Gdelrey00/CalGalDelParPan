@@ -4,7 +4,8 @@ using UnityEngine;
 public enum Sfx
 {
     Shoot, Reload, Empty, EnemyHit, EnemyDie, PlayerHurt, Pickup, PowerUp, UiHover, UiClick,
-    Fireball, EnemyShot, Explosion, BossRoar, DashWarn, LevelClear, GameOver, Victory, LevelStart, Typewriter
+    Fireball, EnemyShot, Explosion, BossRoar, DashWarn, LevelClear, GameOver, Victory, LevelStart, Typewriter,
+    Heal, Reinforce, CompanionDown, Revive
 }
 
 // Persistent audio player: one music track (cross-faded) and a small pool of SFX voices.

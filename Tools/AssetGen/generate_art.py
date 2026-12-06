@@ -120,6 +120,10 @@ def characters():
     card.putalpha(rounded_mask(card.size, 14))
     save(sticker(fit_height(card, 384), 7, white=4), "Characters", "boss_hospital.png")
 
+    # Support companion (reinforcement ally): green outline + white rim so it never reads as an enemy
+    comp = trim(load("companion.png"))
+    save(sticker(fit_height(comp, H - 16), 5, color=(24, 150, 86, 255), white=3), "Characters", "companion.png")
+
     fin = load("boss_final.png")
     fin = key_out(fin, fin.getpixel((8, 8))[:3], 70)
     fin = trim(fin)
@@ -128,6 +132,13 @@ def characters():
 
 # ---------------------------------------------------------------- portraits / story / maps
 def portraits():
+    # HUD face for the support companion: head and shoulders from the reference, in a rounded frame
+    face = load("companion.png").crop((455, 0, 775, 320))
+    bg = Image.new("RGBA", face.size, (46, 140, 92, 255))
+    face = Image.alpha_composite(bg, face)
+    face.putalpha(rounded_mask(face.size, 36))
+    save(fit_height(face, 256), "Portraits", "companion_face.png")
+
     n = trim(load("npc_neighbor.png"))
     save(fit_height(n, 512), "Portraits", "npc_neighbor.png")
 
@@ -433,7 +444,27 @@ def ui():
     save(v, "UI", "vignette.png")
 
 
+def companion_icons():
+    # green "+" used by the healing particles and the heal-cooldown icon
+    plus = px(9, 9)
+    d = ImageDraw.Draw(plus)
+    d.rectangle([3, 0, 5, 8], fill=(30, 90, 50, 255))
+    d.rectangle([0, 3, 8, 5], fill=(30, 90, 50, 255))
+    d.rectangle([4, 1, 4, 7], fill=(120, 255, 150, 255))
+    d.rectangle([1, 4, 7, 4], fill=(120, 255, 150, 255))
+    save(plus, "Pixel", "plus.png")
+
+    icon = px(24, 24)
+    d = ImageDraw.Draw(icon)
+    d.ellipse([0, 0, 23, 23], fill=(20, 18, 28, 255))
+    d.ellipse([2, 2, 21, 21], fill=(40, 170, 96, 255))
+    d.rectangle([9, 5, 14, 18], fill=(245, 250, 245, 255))
+    d.rectangle([5, 9, 18, 14], fill=(245, 250, 245, 255))
+    save(icon.resize((48, 48), Image.NEAREST), "UI", "icon_heal.png")
+
+
 if __name__ == "__main__":
+    companion_icons()
     characters()
     portraits()
     pixel_art()

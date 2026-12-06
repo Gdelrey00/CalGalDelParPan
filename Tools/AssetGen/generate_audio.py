@@ -167,6 +167,40 @@ def sfx():
     write("SFX", "typewriter.wav", square(1800, tt, 0.25) * env(len(tt), 0.001, 0.028), 0.15)
 
 
+def companion_sfx():
+    """Support companion: heal chime, reinforcement fanfare, downed and revive cues."""
+    # heal: soft rising sparkle (triangle + quiet square shimmer)
+    notes = [784, 988, 1175, 1568]
+    parts = []
+    for i, f in enumerate(notes):
+        n = t(0.075 if i < 3 else 0.32)
+        parts.append((tri(f, n) * 0.8 + square(f * 2, n, 0.125) * 0.15) * env(len(n), 0.004, len(n) / SR * 0.9, 0.0, 0.02))
+    write("SFX", "heal.wav", np.concatenate(parts), 0.45)
+
+    # reinforcement: radio click + bright two-chord fanfare
+    click = lowpass(noise(int(0.04 * SR)), 0.5) * env(int(0.04 * SR), 0.001, 0.035)
+    seq = [(392, 0.09), (523, 0.09), (659, 0.09), (784, 0.16), (659, 0.08), (784, 0.36)]
+    parts = [click]
+    for f, d in seq:
+        n = t(d)
+        parts.append((square(f, n, 0.25) * 0.5 + tri(f / 2, n) * 0.5) * env(len(n), 0.003, d * 0.9, 0.35, 0.02))
+    write("SFX", "reinforce.wav", np.concatenate(parts), 0.5)
+
+    # companion down: falling tone
+    d = 0.55
+    tt = t(d)
+    s = square(sweep(520, 140, d), tt, 0.5) * 0.5 + tri(sweep(260, 70, d), tt) * 0.5
+    write("SFX", "companion_down.wav", s * env(len(tt), 0.003, 0.5), 0.45)
+
+    # revive: rising sweep that resolves on a chord
+    d = 0.4
+    tt = t(d)
+    s = square(sweep(300, 900, d, 0.7), tt, 0.25) * env(len(tt), 0.005, 0.38)
+    n = t(0.3)
+    chord = (tri(659, n) + tri(784, n) + tri(1046, n)) * 0.4 * env(len(n), 0.002, 0.28)
+    write("SFX", "revive.wav", np.concatenate([s, chord]), 0.45)
+
+
 # ---------------------------------------------------------------- music
 NOTE = {n: i for i, n in enumerate(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"])}
 
@@ -259,5 +293,10 @@ def music():
 
 
 if __name__ == "__main__":
-    sfx()
-    music()
+    import sys
+    if "--companion-only" in sys.argv:
+        companion_sfx()
+    else:
+        sfx()
+        companion_sfx()
+        music()

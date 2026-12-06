@@ -137,6 +137,7 @@ public class GameManager : MonoBehaviour
         GameSession.StartLevelIndex = LevelManager.Instance != null ? LevelManager.Instance.CurrentIndex : 0;
         GameSession.CarryScore = ScoreAtLevelStart;
         GameSession.SkipStory = true;
+        GameSession.ReinforcementsUsed = GameSession.ReinforcementsAtLevelStart; // refund this level's reinforcement
         Reload();
     }
 

@@ -236,8 +236,18 @@ public class Enemy : MonoBehaviour, IDamageable
 
     void OnCollisionStay2D(Collision2D collision)
     {
-        if (dead || !collision.gameObject.CompareTag("Player")) return;
-        if (Time.time < nextContactTime) return;
+        if (dead || Time.time < nextContactTime) return;
+        // enemies that bump into the support companion hurt it too
+        var ally = collision.gameObject.GetComponent<CompanionController>();
+        if (ally != null)
+        {
+            Vector2 d = collision.transform.position - transform.position;
+            ally.TakeDamage(contactDamage, d);
+            nextContactTime = Time.time + (data != null ? data.attackCooldown : 0.8f);
+            knockVelocity -= d.normalized * 3f;
+            return;
+        }
+        if (!collision.gameObject.CompareTag("Player")) return;
         PlayerHealth ph = collision.gameObject.GetComponent<PlayerHealth>();
         if (ph != null)
         {

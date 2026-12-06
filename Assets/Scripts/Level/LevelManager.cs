@@ -23,6 +23,7 @@ public class LevelManager : MonoBehaviour
     MapRuntime activeMap;
 
     public int CurrentIndex { get; private set; }
+    public int Kills => kills;
     public LevelData Current => levels[CurrentIndex];
     public MapRuntime ActiveMap => activeMap;
 
@@ -75,13 +76,14 @@ public class LevelManager : MonoBehaviour
             // banner
             gm.SetState(GameState.Transition);
             AudioManager.PlayMusic(level.IsBossLevel ? AudioManager.Instance?.bossMusic : map.definition.music);
-            string sub = level.IsBossLevel ? "BOSS FIGHT  Â·  " + level.boss.bossName : (string.IsNullOrEmpty(level.subtitle) ? map.definition.displayName : level.subtitle);
+            string sub = level.IsBossLevel ? "BOSS FIGHT  ·  " + level.boss.bossName : (string.IsNullOrEmpty(level.subtitle) ? map.definition.displayName : level.subtitle);
             ui.ShowBanner("LEVEL " + level.levelNumber, sub, bannerTime);
             AudioManager.Play(Sfx.LevelStart, 0.8f, 0f);
             if (level.IsBossLevel) cameraController.SetFullView(true);
             yield return new WaitForSeconds(bannerTime);
 
             gm.SetState(GameState.Playing);
+            if (CompanionManager.Instance != null) CompanionManager.Instance.OnLevelStarted(level);
             if (level.IsBossLevel)
             {
                 SpawnBoss(level, map);
@@ -97,6 +99,7 @@ public class LevelManager : MonoBehaviour
             // level clear
             spawner.StopSpawning();
             gm.SetState(GameState.Transition);
+            if (CompanionManager.Instance != null) CompanionManager.Instance.OnLevelCleared();
             Bullet.ClearEnemyProjectiles();
             foreach (var e in Enemy.Active.ToArray()) e.Despawn();
             int bonus = 100 * level.levelNumber;

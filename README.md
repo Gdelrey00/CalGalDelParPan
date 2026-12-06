@@ -33,6 +33,7 @@ Developers (from the GDD): Cala-or · Delos Reyes · Galapon · Panotolan · Par
 | Reload | R (it also reloads automatically when the magazine is empty) |
 | Pause / back | Esc |
 | Advance a story line | Click / Space / Enter (Esc skips the scene) |
+| Revive the support companion | Stand next to it and hold E |
 
 ---
 
@@ -61,6 +62,39 @@ Developers (from the GDD): Cala-or · Delos Reyes · Galapon · Panotolan · Par
 
 You earn 10–20 points per underling, 1,000 / 1,500 / 3,000 per boss and a `100 × level` bonus for each cleared level.
 
+### Support companion (emergency reinforcement)
+
+An AI ally, drawn from the team's companion reference photo, is sent in when a fight gets hard.
+It never appears at the start of a run.
+
+- **When it arrives.** Any one of these summons it, from Level 2 onward:
+  - your health drops to 30% or lower;
+  - 5 or more enemies are within about 3 units of you for ¾ of a second;
+  - on a level flagged as difficult (4, 7, 9 and 10), the wave ramps up (45% of the kill quota reached);
+  - on a difficult boss level (7 and 10), 2.5 s after the boss fight starts.
+- **Arrival.** It beams in at a safe, walkable spot near you, behind you and away from enemies. A
+  **"SUPPORT REINFORCEMENT ARRIVED!"** notification shows why it came and how many reinforcements are left.
+- **Limits.** One companion at a time, one per level and 4 per run. Retry Level refunds that level's reinforcement.
+  It stays until the level is cleared (then it beams out) or it is incapacitated.
+- **Movement.** It follows you, standing behind and to one side of where you aim so it never blocks your shots.
+  It does not collide with you, finds its way around buildings, warps back if it gets far away, and returns to
+  your side when there are no enemies around.
+- **Combat.** It targets enemies near you, threats closest to you first, then fights the boss.
+  - It fires one shot every 0.5 s (0.8 s at bosses), compared with the player's 0.16 s, so it deals roughly a quarter of your damage.
+  - It only engages enemies within 8 units of you, so it helps rather than clearing the level for you.
+  - There is no friendly fire either way.
+- **Healing.**
+  - When your health is **below 50%** it moves into range, channels briefly and restores **exactly 3 HP**, never above your max.
+  - A green "+3 HP" (or the smaller amount needed) floats above you, with green particles and a chime.
+  - Heals have a **10-second cooldown**.
+  - At critical health (30% or lower) it stops shooting and rushes to heal you.
+- **Survival.**
+  - It has its own 8 HP. Enemies hurt it by touching it and with their projectiles.
+  - At 0 HP it falls down and greys out, and stops shooting and healing.
+  - **Stand next to it and hold E for 1.6 s** to revive it at half health.
+- **HUD.** While a companion is active, a panel above your health bar shows its portrait, health, heal-cooldown dial
+  and status ("HEAL READY", "HEALING…", "DOWN · HOLD E", "REVIVING 60%"). The panel is hidden the rest of the time.
+
 ---
 
 ## 3. Folder structure
@@ -75,14 +109,15 @@ Assets/
     Player/    PlayerController, PlayerShooting, PlayerHealth
     Enemies/   Enemy, EnemyData, EnemySpawner, BossController, BossData, Pathfinder
     Combat/    Bullet, PickUp, IDamageable
+    Companion/ CompanionController (reusable ally AI), CompanionManager (summon rules), CompanionHUD, CompanionData
     FX/        FXManager, CharacterAnimator, SimpleParticle
     UI/        UIManager, HealthBarUI, StoryDialogUI, MainMenuController, SettingsPanel, UIButtonFX, MenuBackground
     Editor/    GameBuilder (menu: CalGalDelParPan > Build Everything / Rebuild Data)
-  Data/        ScriptableObject configs: Enemies/, Bosses/, Levels/Level_01..10, Maps/
-  Prefabs/     Bullet, EnemyBullet, Enemy, Boss, PickUp
+  Data/        ScriptableObject configs: Enemies/, Bosses/, Levels/Level_01..10, Maps/, Companion/SupportCompanion
+  Prefabs/     Bullet, EnemyBullet, Enemy, Boss, PickUp, SupportCompanion
   Resources/   GameAssets.asset (runtime registry for prefabs, sprites, font)
   Art/         Characters/, Portraits/, Story/, Maps/, Pixel/, UI/, Fonts/
-  Audio/       SFX/ (20 clips), Music/ (menu, school, hospital, police, boss)
+  Audio/       SFX/ (24 clips), Music/ (menu, school, hospital, police, boss)
 Tools/AssetGen/
   generate_art.py            Builds Assets/Art from the reference images + procedural pixel art
   generate_audio.py          Synthesizes all SFX and music
@@ -98,12 +133,13 @@ Screenshots/                 Play-test captures
 | Player manager | `PlayerController` (movement), `PlayerShooting` (weapon), `PlayerHealth` (damage, shield, death) |
 | Enemy manager | `EnemySpawner` (spawning and pacing), `Enemy` (AI: chase, wind-up, lunge, shooter), `BossController` (attack patterns, phases), `Pathfinder` (flow-field around walls) |
 | Weapon / projectile system | `PlayerShooting` (magazine, reload, rapid fire, spread), `Bullet` (shared by player and enemy projectiles) |
-| Collision system | Physics layers Player / Enemy / Wall / Pickup / Boss with a custom collision matrix; bullets use `CircleCast` against layer masks (`Layers` in `GameSettings.cs`); `MapRuntime` builds wall colliders from data |
+| Collision system | Physics layers Player / Enemy / Wall / Pickup / Boss / Companion with a custom collision matrix; bullets use `CircleCast` against layer masks (`Layers` in `GameSettings.cs`); `MapRuntime` builds wall colliders from data |
 | Game manager | `GameManager`: game state, score, pause, game over, victory, scene flow |
 | Level manager | `LevelManager`: 10-level loop, map switching, story, boss levels, checkpoints |
 | Audio manager | `AudioManager`: pooled SFX, music cross-fade, volume settings |
 | UI manager | `UIManager`: HUD, boss bar, banners, damage flash, end panels; `StoryDialogUI`, `MainMenuController`, `SettingsPanel` |
 | Asset manager | `GameAssets` (Resources registry), plus the `GameBuilder` editor pipeline |
+| Support companion | `CompanionManager` (summon conditions, safe spawn point, limits, level hooks), `CompanionController` (reusable ally AI: follow, pathfinding, targeting, healing, downed and revive; driven by a `CompanionData` asset), `CompanionHUD` |
 | VFX | `FXManager`: pooled sparks, explosions, spawn warnings, damage numbers, pop-ups; screen shake in `CameraController` |
 
 The GDD's script names (PlayerController, PlayerShooting, PlayerHealth, Enemy, Bullet, GameManager, EnemySpawner, PickUp)
@@ -123,6 +159,10 @@ All gameplay numbers can be edited in the Inspector without code changes:
   health and speed multipliers, pickup drop chance, boss.
 - **Maps** (`Assets/Data/Maps`): display name, story lines and portraits, obstacles, spawn points, music.
   After editing obstacles, right-click the map's `MapRuntime` component → **Rebuild Walls**.
+- **Support companion** (`Assets/Data/Companion/SupportCompanion.asset`): every summon condition (and toggles for each),
+  earliest level, per-level and per-run limits, movement speed and follow distances, attack damage, fire rate, range and
+  leash, heal amount, cooldown, threshold and range, companion health, and revive key, time and range.
+  Mark a level as hard with **Difficult Level** on its `Level_XX` asset.
 - **Settings menu** (in game): music volume, SFX volume, screen shake. These are saved.
 
 ### Rebuilding generated content
@@ -143,9 +183,11 @@ All gameplay numbers can be edited in the Inspector without code changes:
 | Story backgrounds (school, hospital, police) | `character_reference.pdf` | |
 | Maps (school, hospital, police), 1400×896 | `documentation.pdf` / reference | Collision rectangles fitted by hand in `map_obstacles.json` |
 | Fireball | `character_reference.pdf` | PKK Boss projectile |
+| Support companion sprite and HUD portrait | Companion reference photo supplied by the team (`Tools/AssetGen/source/companion.png`) | Cut out as a sticker with a green outline and white rim, so it reads as an ally. The portrait is a head-and-shoulders crop. |
+| Heal "+" particle, heal icon | Procedural (`generate_art.py`) | Original pixel art |
 | Gun, bullet tracer, orbs, muzzle flash, sparks, rings, shadow, crosshair, pickups | Procedural (`generate_art.py`) | Original pixel art |
 | UI: panels, buttons, bars, heart / boss heart / skull / bullet icons, checker trim, vignette | Procedural (`generate_art.py`) | Original pixel art |
-| 20 sound effects, 5 music loops | Synthesized (`generate_audio.py`) | Original chiptune-style audio |
+| 24 sound effects (including companion heal, arrival, downed and revive), 5 music loops | Synthesized (`generate_audio.py`) | Original chiptune-style audio |
 | Font | LiberationSans SDF (TextMesh Pro default) | With a generated outline material |
 
 > **Usage rights:** the maps and story backgrounds came from the team's PDFs. If any of them were taken from the web
@@ -213,6 +255,17 @@ Tested in Editor Play mode through the Unity CLI with scripted inputs, plus manu
 | Player death → Game Over panel, `timeScale` 0, Retry Level restores full HP at the same level | Pass |
 | L10 Final Boss defeated → Victory panel, new high score saved | Pass |
 | Console during play | No errors from game code |
+| Companion: no summon on Level 1 even at 3 HP (earliest level 2) | Pass |
+| Companion: low health (3/10) on Level 2 → summoned next to the player with the "SUPPORT REINFORCEMENT ARRIVED!" notification | Pass |
+| Companion: "surrounded" trigger during real play on Level 4 | Pass |
+| Companion: Level 7 boss → summoned 2.5 s into the fight; shoots the boss | Pass |
+| Companion heal: 4 → 7 HP and 1 → 4 HP (exactly +3), "+3 HP" pop-up, 10 s cooldown shown in the HUD | Pass |
+| Companion shoots nearby enemies with green tracers; no damage to the player | Pass |
+| Companion collision: walls and enemies yes; player, pickups and boss no | Pass |
+| Companion downed at 0 HP: falls over, stops shooting and healing, "DOWN · HOLD E" in the HUD and above it | Pass |
+| Companion revived at 4/8 HP and fights again | Pass (revive step called directly; the E-key hold itself could not be simulated from the CLI) |
+| Companion beams out on level clear; none carried into the next level; HUD panel hidden | Pass |
+| Retry Level refunds the level's reinforcement; no summon once the run's 4 are used | Pass |
 
 Bugs found and fixed during testing:
 - Semi-transparent UI looked too faint because the project renders in Linear colour space. Overlay alphas are now corrected in the builder and the panels are opaque.
@@ -229,4 +282,7 @@ Bugs found and fixed during testing:
 - There are no automated tests; verification was play-testing in the Editor. The standalone Windows build was not tested.
 - Running **Build Everything** overwrites the scenes. The original `barilgame` scene is still in git (commit `5c8d62c`):
   `git checkout 5c8d62c -- Assets/barilgame.unity`.
+- The support companion follows the player using the enemies' flow field, which always leads to the player. It can briefly hug a
+  wall before going around, and it warps back if it is more than 14 units away.
+- Enemies don't deliberately hunt the companion. They hurt it when they bump into it or when their shots hit it.
 - Errors in the Editor console about "connection.state_change" come from the Unity AI Assistant package, not the game.

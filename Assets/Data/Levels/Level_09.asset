@@ -25,6 +25,7 @@ MonoBehaviour:
   healthMultiplier: 1.8
   speedMultiplier: 1.25
   pickupDropChance: 0.12
+  difficultLevel: 1
   boss: {fileID: 0}
   bossHealthMultiplier: 1
   bossAddsInterval: 5

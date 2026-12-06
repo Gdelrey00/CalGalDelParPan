@@ -33,6 +33,10 @@ public class CharacterAnimator : MonoBehaviour
     float sway;
     bool blinking;
     bool busy; // spawn / death animation owns the transform
+    bool downed;
+    float downedLerp;
+    float glowUntil;
+    Color glowColor = Color.green;
     float seed;
 
     void Awake()
@@ -62,6 +66,22 @@ public class CharacterAnimator : MonoBehaviour
 
     public void Telegraph(float duration) => telegraphUntil = Time.time + duration;
 
+    // Pulsing colour without the telegraph shake (used for the companion's healing cast).
+    public void Glow(Color color, float duration)
+    {
+        glowColor = color;
+        glowUntil = Time.time + duration;
+    }
+
+    // Incapacitated pose: the character lies on its side, greyed out, until revived.
+    public void SetDowned(bool on)
+    {
+        downed = on;
+        if (shadow != null) shadow.enabled = true;
+    }
+
+    public bool IsDowned => downed;
+
     public void SetBlink(bool on)
     {
         blinking = on;
@@ -85,6 +105,20 @@ public class CharacterAnimator : MonoBehaviour
         if (busy) return;
 
         float dt = Time.deltaTime;
+        downedLerp = Mathf.MoveTowards(downedLerp, downed ? 1f : 0f, dt * 4f);
+        if (downedLerp > 0f)
+        {
+            // fall over / get back up
+            float k = Mathf.SmoothStep(0f, 1f, downedLerp);
+            visual.localRotation = Quaternion.Euler(0f, 0f, (body.flipX ? -1f : 1f) * 82f * k);
+            visual.localPosition = basePos + new Vector3(0f, -0.35f * k * baseScale.y, 0f);
+            visual.localScale = baseScale;
+            Color dc = Color.Lerp(baseColor, new Color(0.55f, 0.55f, 0.6f, baseColor.a), k);
+            hurt = Mathf.MoveTowards(hurt, 0f, dt * 5f);
+            body.color = Color.Lerp(dc, hurtColor, hurt);
+            if (downed) return;
+        }
+
         float speed = rb != null ? rb.linearVelocity.magnitude : 0f;
         bool moving = speed > 0.25f;
         phase += dt * bobSpeed * (moving ? Mathf.Clamp(speed / 3f, 0.6f, 1.6f) : 0f);
@@ -109,6 +143,8 @@ public class CharacterAnimator : MonoBehaviour
             pos += (Vector3)(UnityEngine.Random.insideUnitCircle * 0.05f);
             c = Color.Lerp(baseColor, telegraphColor, 0.5f + 0.5f * Mathf.Sin(Time.time * 40f));
         }
+        if (Time.time < glowUntil)
+            c = Color.Lerp(c, glowColor, 0.35f + 0.35f * Mathf.Sin(Time.time * 18f));
         hurt = Mathf.MoveTowards(hurt, 0f, dt * 5f);
         c = Color.Lerp(c, hurtColor, hurt);
         if (blinking) c.a = Mathf.Sin(Time.time * 40f) > 0f ? 0.35f : 1f;
@@ -137,6 +173,34 @@ public class CharacterAnimator : MonoBehaviour
         }
         visual.localScale = baseScale;
         busy = false;
+    }
+
+    // Teleport out: stretch upward, thin out and fade to a bright tint.
+    public void PlayBeamOut(Action onDone, float duration = 0.5f)
+    {
+        StopAllCoroutines();
+        StartCoroutine(BeamOutRoutine(onDone, duration));
+    }
+
+    IEnumerator BeamOutRoutine(Action onDone, float duration)
+    {
+        busy = true;
+        if (shadow != null) shadow.enabled = false;
+        Vector3 s0 = visual.localScale;
+        Color c0 = body.color;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            visual.localRotation = Quaternion.identity;
+            visual.localScale = new Vector3(s0.x * (1f - k * 0.9f), s0.y * (1f + k * 0.8f), s0.z);
+            var c = Color.Lerp(c0, new Color(0.75f, 1f, 0.8f), k);
+            c.a = 1f - k;
+            body.color = c;
+            yield return null;
+        }
+        onDone?.Invoke();
     }
 
     public void PlayDeath(Action onDone, float duration = 0.45f, bool spin = true)
