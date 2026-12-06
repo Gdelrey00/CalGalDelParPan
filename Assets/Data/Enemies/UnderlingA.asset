@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18b5c286ef163c540b57f7fe6ea00765, type: 3}
+  m_Name: UnderlingA
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyData
+  displayName: Underling
+  sprite: {fileID: 21300000, guid: 96da820bf4e023e43a93e1fb364ae81d, type: 3}
+  visualHeight: 1.05
+  colliderRadius: 0.38
+  maxHealth: 3
+  moveSpeed: 2.3
+  contactDamage: 1
+  attackCooldown: 0.8
+  detectionRange: 60
+  scoreValue: 10
+  knockbackResistance: 0
+  weaveAmount: 0.3
+  ability: 0
+  attackRange: 3.5
+  abilityCooldown: 3
+  windUpTime: 0.45
+  lungeSpeed: 9
+  lungeDuration: 0.35
+  projectileSprite: {fileID: 0}
+  projectileSpeed: 6
+  projectileDamage: 1

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b14a6ae69974a6541ab0169da7aac5f5, type: 3}
+  m_Name: Level_08
+  m_EditorClassIdentifier: Assembly-CSharp::LevelData
+  levelNumber: 8
+  subtitle: The Beachfront
+  mapIndex: 2
+  enemyTypes:
+  - {fileID: 11400000, guid: 8fa3b1f006c60324caf76fe19ae7e69c, type: 2}
+  enemyWeights: []
+  killsRequired: 32
+  spawnInterval: 0.9
+  minSpawnInterval: 0.45
+  maxAlive: 13
+  healthMultiplier: 1.6
+  speedMultiplier: 1.2
+  pickupDropChance: 0.12
+  boss: {fileID: 0}
+  bossHealthMultiplier: 1
+  bossAddsInterval: 5
+  bossAddsMaxAlive: 4

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b41b90777b72c3f4da7afb3c552f05dc, type: 3}
+  m_Name: Boss_L7_Ward
+  m_EditorClassIdentifier: Assembly-CSharp::BossData
+  bossName: WARD BOSS
+  sprite: {fileID: 21300000, guid: 2e091ed433eb4f24c964b515b710f871, type: 3}
+  visualHeight: 3.1
+  enrageTint: {r: 1, g: 0.6, b: 0.8, a: 1}
+  maxHealth: 200
+  moveSpeed: 1.8
+  preferredDistance: 5
+  contactDamage: 2
+  contactRadius: 1.1
+  scoreValue: 1500
+  projectileSprite: {fileID: 21300000, guid: d07e587389f8fa445bb09a4527203ac4, type: 3}
+  projectileScale: 1.3
+  projectileFacesDirection: 0
+  projectileSpeed: 5.5
+  projectileDamage: 1
+  shotSound: 11
+  patterns: 02000000040000000000000001000000i
+  attackCooldown: 1.2
+  phaseThresholds:
+  - 0.6
+  - 0.3
+  summonType: {fileID: 11400000, guid: 8fa3b1f006c60324caf76fe19ae7e69c, type: 2}
+  summonCount: 2
