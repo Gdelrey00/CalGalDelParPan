@@ -105,7 +105,7 @@ Vercel dashboard → **Add New… → Project → Import Git Repository** → `G
 | **Install Command** | Override → **leave empty** |
 | Environment Variables | none |
 
-Click **Deploy**. When it finishes, Vercel shows the URL (`https://<project-name>.vercel.app`).
+Click **Deploy**. When it finishes, Vercel shows the URL (`https://<project-name>.vercel.app`). This project is live at **<https://calgaldelparpan.vercel.app>** (Vercel project `calgaldelparpan`).
 
 After the first deploy, in **Project → Settings**:
 

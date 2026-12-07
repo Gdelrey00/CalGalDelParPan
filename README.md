@@ -9,6 +9,9 @@ Level 5, the hospital boss on Level 7 and the final boss on Level 10.
 
 Developers (from the GDD): Cala-or · Delos Reyes · Galapon · Panotolan · Parpan
 
+**▶ Play in your browser: <https://calgaldelparpan.vercel.app>**
+(desktop browser with keyboard and mouse; the first load downloads about 34 MB)
+
 ---
 
 ## 1. Install and run (group members, read this first)
