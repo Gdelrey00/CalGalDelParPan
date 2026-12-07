@@ -58,8 +58,12 @@ public class FXManager : MonoBehaviour
         p.Play(pos, velocity, color, size, endSize, life, drag, spin, fadeStart);
     }
 
+    // Fewer particles on the Low / Medium graphics settings (visual only).
+    static int Scaled(int count) => Mathf.Max(1, Mathf.RoundToInt(count * WebBridge.EffectsDensity));
+
     public static void Burst(Vector2 pos, Color color, int count, float speed, float size = 0.12f, float life = 0.45f, Sprite sprite = null)
     {
+        count = Scaled(count);
         for (int i = 0; i < count; i++)
         {
             Vector2 v = Random.insideUnitCircle.normalized * speed * Random.Range(0.35f, 1f);
@@ -70,7 +74,7 @@ public class FXManager : MonoBehaviour
     public static void HitSpark(Vector2 pos, Vector2 direction, Color color)
     {
         if (Instance == null) return;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0, n = Scaled(6); i < n; i++)
         {
             Vector2 v = (Quaternion.Euler(0, 0, Random.Range(-55f, 55f)) * (-direction.normalized)) * Random.Range(2f, 6f);
             Emit(pos, v, color, 0.09f, 0.22f, Instance.assets.square, 0f, 6f);
@@ -84,13 +88,13 @@ public class FXManager : MonoBehaviour
         var a = Instance.assets;
         Emit(pos, Vector2.zero, new Color(1f, 0.95f, 0.7f), 0.6f * scale, 0.14f, a.circle, 1.8f * scale, 0f, 0f, 3);
         Emit(pos, Vector2.zero, new Color(1f, 0.55f, 0.2f, 0.9f), 0.4f * scale, 0.35f, a.ring, 2.6f * scale, 0f, 0f, 2);
-        for (int i = 0; i < 14; i++)
+        for (int i = 0, n = Scaled(14); i < n; i++)
         {
             Vector2 v = Random.insideUnitCircle.normalized * Random.Range(2f, 7f) * scale;
             var col = Color.Lerp(new Color(1f, 0.85f, 0.2f), new Color(0.95f, 0.25f, 0.1f), Random.value);
             Emit(pos, v, col, Random.Range(0.12f, 0.24f) * scale, Random.Range(0.3f, 0.6f), a.square, 0f, 3.5f, Random.Range(-500f, 500f), 1);
         }
-        for (int i = 0; i < 6; i++)
+        for (int i = 0, n = Scaled(6); i < n; i++)
         {
             Vector2 v = Random.insideUnitCircle * 1.2f * scale + Vector2.up * 0.5f;
             Emit(pos + Random.insideUnitCircle * 0.3f * scale, v, new Color(0.25f, 0.22f, 0.25f, 0.7f),

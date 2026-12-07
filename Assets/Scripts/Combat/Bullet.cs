@@ -1,6 +1,9 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 
 // Shared by player bullets and enemy/boss projectiles.
+// Bullets are pooled per prefab (Spawn / Release) so heavy boss patterns don't allocate and
+// destroy dozens of objects per second, which matters on phones.
 // Moves in a straight line with a circle-cast each frame (no tunnelling through walls),
 // damages the first valid target it touches, and disappears on walls or after lifeTime.
 public class Bullet : MonoBehaviour
@@ -18,16 +21,72 @@ public class Bullet : MonoBehaviour
     float age;
     int mask;
     SpriteRenderer sr;
+    bool insideWall;
+    bool started;
+
+    // prefab defaults, restored every time a pooled bullet is reused
+    float baseSpeed, baseLife, baseRadius, baseSpin;
+    int baseDamage;
+    bool baseFace;
+    Color baseHit, baseSpriteColor;
+    Sprite baseSprite;
+    Vector3 baseScale;
+    GameObject sourcePrefab;
+
+    static readonly Dictionary<GameObject, Stack<Bullet>> pools = new Dictionary<GameObject, Stack<Bullet>>();
 
     void Awake()
     {
         sr = GetComponentInChildren<SpriteRenderer>();
+        baseSpeed = speed; baseLife = lifeTime; baseRadius = radius; baseSpin = spinSpeed;
+        baseDamage = damage; baseFace = faceDirection; baseHit = hitColor;
+        baseScale = transform.localScale;
+        if (sr != null) { baseSprite = sr.sprite; baseSpriteColor = sr.color; }
     }
 
-    bool insideWall;
-
-    void Start()
+    // Get a bullet from the pool (or create one) at the given position.
+    public static Bullet Spawn(GameObject prefab, Vector3 position)
     {
+        if (!pools.TryGetValue(prefab, out var stack)) pools[prefab] = stack = new Stack<Bullet>();
+        Bullet b = null;
+        while (stack.Count > 0 && b == null) b = stack.Pop(); // skip bullets destroyed with an old scene
+        if (b == null)
+        {
+            b = Instantiate(prefab, position, Quaternion.identity).GetComponent<Bullet>();
+            b.sourcePrefab = prefab;
+        }
+        else
+        {
+            b.ResetToDefaults();
+            b.transform.SetPositionAndRotation(position, Quaternion.identity);
+            b.gameObject.SetActive(true);
+        }
+        return b;
+    }
+
+    void ResetToDefaults()
+    {
+        speed = baseSpeed; lifeTime = baseLife; radius = baseRadius; spinSpeed = baseSpin;
+        damage = baseDamage; faceDirection = baseFace; hitColor = baseHit;
+        transform.localScale = baseScale;
+        if (sr != null) { sr.sprite = baseSprite; sr.color = baseSpriteColor; }
+        direction = Vector2.right;
+        age = 0f;
+        started = false;
+    }
+
+    // Return to the pool (or destroy if it wasn't spawned through the pool).
+    public void Release()
+    {
+        if (sourcePrefab == null) { Destroy(gameObject); return; }
+        if (!gameObject.activeSelf) return;
+        gameObject.SetActive(false);
+        pools[sourcePrefab].Push(this);
+    }
+
+    void Begin()
+    {
+        started = true;
         mask = fromPlayer ? Layers.PlayerBulletMask : Layers.EnemyBulletMask;
         // a projectile fired from inside a building (e.g. a hovering boss) ignores walls until it is clear
         insideWall = !fromPlayer && Physics2D.OverlapCircle(transform.position, radius, Layers.WallMask) != null;
@@ -62,10 +121,11 @@ public class Bullet : MonoBehaviour
     {
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
+        if (!started) Begin();
         age += dt;
         if (age >= lifeTime)
         {
-            Destroy(gameObject);
+            Release();
             return;
         }
 
@@ -99,7 +159,7 @@ public class Bullet : MonoBehaviour
             // wall
             FXManager.HitSpark(hit.point, direction, new Color(0.85f, 0.85f, 0.85f));
         }
-        Destroy(gameObject);
+        Release();
     }
 
     // Called when a level ends so stray enemy shots don't hit the player during transitions.
@@ -110,7 +170,7 @@ public class Bullet : MonoBehaviour
             if (!b.fromPlayer)
             {
                 FXManager.Burst(b.transform.position, b.hitColor, 3, 2f, 0.08f, 0.25f);
-                Destroy(b.gameObject);
+                b.Release();
             }
         }
     }

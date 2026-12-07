@@ -265,8 +265,8 @@ public class CompanionController : MonoBehaviour, IDamageable
         bool vsBoss = target != null && target.GetComponent<BossController>() != null;
         nextShotTime = Time.time + (vsBoss ? data.bossFireInterval : data.fireInterval) * Random.Range(0.9f, 1.15f);
         Vector2 dir = Quaternion.Euler(0, 0, Random.Range(-data.inaccuracy, data.inaccuracy)) * aimDir;
-        var go = Instantiate(bulletPrefab, firePoint.position, Quaternion.identity);
-        var b = go.GetComponent<Bullet>();
+        var b = Bullet.Spawn(bulletPrefab, firePoint.position);
+        var go = b.gameObject;
         b.fromPlayer = true; // player-side mask: never hits the player or the companion
         b.Init(dir, data.bulletSpeed, data.attackDamage, null, 0.85f, true, data.bulletTint);
         var sr = go.GetComponentInChildren<SpriteRenderer>();
@@ -366,7 +366,7 @@ public class CompanionController : MonoBehaviour, IDamageable
     void UpdateRevive()
     {
         bool near = !player.IsDead && Vector2.Distance(transform.position, playerT.position) <= data.reviveRange;
-        if (near && Input.GetKey(data.reviveKey))
+        if (near && GameInput.InteractHeld(data.reviveKey))
         {
             reviveProgress += Time.deltaTime / data.reviveTime;
             if (Random.value < 0.4f)

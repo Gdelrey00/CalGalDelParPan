@@ -41,9 +41,8 @@ public class PlayerController : MonoBehaviour
         // Read input every frame
         if (InputAllowed)
         {
-            moveInput.x = Input.GetAxisRaw("Horizontal"); // A/D or Left/Right
-            moveInput.y = Input.GetAxisRaw("Vertical");   // W/S or Up/Down
-            moveInput = Vector2.ClampMagnitude(moveInput, 1f);
+            // WASD / arrow keys, or the left virtual joystick on touch screens
+            moveInput = GameInput.Move;
         }
         else
         {

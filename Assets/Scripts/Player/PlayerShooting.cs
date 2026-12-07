@@ -87,10 +87,11 @@ public class PlayerShooting : MonoBehaviour
 
         if (!CanShoot) return;
 
-        if (Input.GetKeyDown(KeyCode.R) && !reloading && ammo < magazineSize)
+        if (GameInput.ReloadPressed && !reloading && ammo < magazineSize)
             StartReload();
 
-        bool fireHeld = Input.GetMouseButton(0) || Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+        // left click / Ctrl, or the right joystick pushed past its fire dead zone
+        bool fireHeld = GameInput.FireHeld;
         if (fireHeld && Time.time >= nextFireTime)
         {
             if (reloading) return;
@@ -108,10 +109,19 @@ public class PlayerShooting : MonoBehaviour
 
     void Aim()
     {
-        Vector3 mouseWorldPos = cam.ScreenToWorldPoint(Input.mousePosition);
-        mouseWorldPos.z = 0f;
-        Vector2 dir = mouseWorldPos - transform.position;
-        if (dir.sqrMagnitude > 0.01f) AimDirection = dir.normalized;
+        if (GameInput.TouchMode)
+        {
+            // right stick aims; with it released, face the direction of movement
+            if (GameInput.TouchAimActive) AimDirection = GameInput.TouchAim.normalized;
+            else if (GameInput.TouchMove.sqrMagnitude > 0.04f) AimDirection = GameInput.TouchMove.normalized;
+        }
+        else
+        {
+            Vector3 mouseWorldPos = cam.ScreenToWorldPoint(Input.mousePosition);
+            mouseWorldPos.z = 0f;
+            Vector2 dir = mouseWorldPos - transform.position;
+            if (dir.sqrMagnitude > 0.01f) AimDirection = dir.normalized;
+        }
 
         if (aimPivot != null)
         {
@@ -129,10 +139,14 @@ public class PlayerShooting : MonoBehaviour
     void Shoot()
     {
         // Direction from firePoint to mouse position (falls back to aim direction when the cursor is on top of the gun)
-        Vector3 mouseWorldPos = cam.ScreenToWorldPoint(Input.mousePosition);
-        mouseWorldPos.z = 0f;
-        Vector2 direction = mouseWorldPos - firePoint.position;
-        if (direction.magnitude < 0.6f || Vector2.Dot(direction, AimDirection) < 0f) direction = AimDirection;
+        Vector2 direction = AimDirection;
+        if (!GameInput.TouchMode)
+        {
+            Vector3 mouseWorldPos = cam.ScreenToWorldPoint(Input.mousePosition);
+            mouseWorldPos.z = 0f;
+            direction = mouseWorldPos - firePoint.position;
+            if (direction.magnitude < 0.6f || Vector2.Dot(direction, AimDirection) < 0f) direction = AimDirection;
+        }
         direction.Normalize();
 
         bool spread = Time.time < spreadUntil;
@@ -142,8 +156,7 @@ public class PlayerShooting : MonoBehaviour
             float offset = spread ? (i - 1) * spreadAngle : 0f;
             float angle = offset + Random.Range(-inaccuracy, inaccuracy);
             Vector2 d = Quaternion.Euler(0, 0, angle) * direction;
-            GameObject bullet = Instantiate(bulletPrefab, firePoint.position, Quaternion.identity);
-            Bullet bulletScript = bullet.GetComponent<Bullet>();
+            Bullet bulletScript = Bullet.Spawn(bulletPrefab, firePoint.position);
             bulletScript.fromPlayer = true;
             bulletScript.damage = bulletDamage;
             bulletScript.speed = bulletSpeed;
