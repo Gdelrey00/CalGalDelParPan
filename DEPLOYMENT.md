@@ -54,7 +54,37 @@ Unity project (Assets/ …) --[CalGalDelParPan > Build Web]--> WebBuild/ --git p
 - **Ctrl** still fires (GDD control). Browsers reserve **Ctrl+W** (close tab) and **Ctrl+R** (reload), and pages can't block them.
   The page asks *"Leave site?"* before closing, but players should prefer **left click** to shoot.
 - Arrow keys and Space don't scroll the page; right-click doesn't open the context menu over the game.
-- Sound starts after the first click or key press (browser autoplay rule).
+- Sound starts after the first click, tap or key press (browser autoplay rule).
+
+### Phones and tablets (same build, same URL)
+
+How it works:
+
+| Piece | Where | What it does |
+|---|---|---|
+| `GameInput` | `Assets/Scripts/Core/GameInput.cs` | Single input layer. It returns the original keyboard/mouse controls on desktop, or the touch controls on phones and tablets. *Auto* mode switches to whatever the player last used: a touch, or a key press / real mouse movement. |
+| `TouchControls`, `VirtualJoystick`, `TouchButton` | `Assets/Scripts/UI/` | Twin-stick controls: left stick moves, right stick aims and fires past its fire dead zone. RELOAD, Pause, and hold-to-REVIVE (only next to a downed companion). Multi-touch, with no stuck inputs. In touch mode the HUD panels move to the top corners. Size, opacity, sensitivity and dead zones are Inspector fields. |
+| `WebBridge` | `Assets/Scripts/Core/WebBridge.cs` + `Assets/Plugins/WebGL/CalGalWeb.jslib` | Pauses when the tab or app is hidden or focus is lost, and releases held inputs. Pauses in portrait on touch devices and resumes in landscape. Applies the graphics setting. Tells the page where the fullscreen button may appear. |
+| `ResponsiveCanvas` | `Assets/Scripts/UI/ResponsiveCanvas.cs` | Larger UI on short touch screens. The game world isn't affected. |
+| Web page | `Assets/WebGLTemplates/CalGalDelParPan/` | "Please rotate your device to landscape mode…" screen in portrait. Blocks pinch/double-tap zoom, scrolling, text selection and the long-press menu over the game. Respects notches (`safe-area-inset`). Fullscreen with landscape lock where supported. |
+| Settings | in game | **CONTROLS** *Auto / Touch / Keyboard & Mouse* and **GRAPHICS** *Low / Medium / High* (effects density, and a 30 FPS cap on Low). |
+
+Performance measures:
+- Bullets are pooled (`Bullet.Spawn` / `Release`); effects were already pooled.
+- Particle counts follow the graphics setting.
+- Render resolution is capped at 1.25× on touch devices and 1.5× on desktops.
+- Tablets narrower than 16:9 zoom out slightly instead of losing the sides of the play area.
+- Gameplay uses `Time.deltaTime` and `FixedUpdate`, so speed and difficulty don't depend on frame rate or device.
+
+Engine and browser limitations:
+
+- Unity 6 web builds need **WebGL 2**, which is available in current Chrome, Edge, Firefox and Safari (iOS/iPadOS 15+).
+  Very old phones without WebGL 2 can't run the game.
+- **iPhone Safari has no fullscreen API** for web pages, so the fullscreen button is hidden there. Players can use
+  *Share → Add to Home Screen* to launch it without the browser bars. iPadOS and Android support fullscreen.
+- **Orientation lock** only works inside fullscreen on Android Chrome. Elsewhere the rotate screen asks the player to turn the device.
+- The first visit downloads about 33 MB. Later visits load from the browser cache.
+- Mobile browsers limit memory. The game stays small (about 23 MB of data), but very low-end phones may still reload the page under memory pressure.
 - High score, checkpoint and settings are saved in the browser (PlayerPrefs → IndexedDB), per browser and site.
 
 ## 3. Making a web build
@@ -171,35 +201,58 @@ Rules for the group:
 
 ## 8. Current build and test results
 
-Build made with Unity 6000.6.11f1, WebGL, IL2CPP, Gzip + decompression fallback (first build: 51.7 min):
+Build made with Unity 6000.6.11f1, WebGL, IL2CPP, Gzip + decompression fallback (mobile-ready build: 9.5 min, cached):
 
 | File | Size |
 |---|---|
-| `Build/WebBuild.data.unityweb` | 23.43 MB |
-| `Build/WebBuild.wasm.unityweb` | 10.59 MB |
+| `Build/WebBuild.data.unityweb` | 23.21 MB |
+| `Build/WebBuild.wasm.unityweb` | 9.78 MB |
 | `Build/WebBuild.framework.js.unityweb` | 0.08 MB |
 | `Build/WebBuild.loader.js` | 0.05 MB |
 | `index.html`, `TemplateData/*`, `vercel.json` | < 0.01 MB each |
-| **Total** | **34.16 MB** (every file far below GitHub's 100 MB limit) |
+| **Total** | **33.14 MB** (every file far below GitHub's 100 MB limit) |
 
-Tested on `python Tools/Web/serve.py` (same headers as Vercel) in a Chromium-based browser:
+### Desktop browser (local server with the Vercel headers, Chromium-based)
 
 | Check | Result |
 |---|---|
-| All files return 200 with the right type; compressed files send `Content-Encoding: gzip` | Pass |
-| Loads to the **Main Menu** (startup scene), WebGL 2 context, data cached in the browser | Pass |
-| QUIT hidden in the browser (main menu and pause menu) | Pass |
-| Mouse: menu buttons, aiming; PLAY → School story | Pass |
-| Keyboard: ESC skips the story, D moves the player, P pauses and resumes | Pass |
-| Shooting (ammo 12 → 11), HUD, player and enemy sprites, map | Pass |
-| Enemy AI chases and deals contact damage (HP 10 → 4); Game Over; Retry Level restores 10/10 | Pass |
-| Restart (`RestartGame`) returns to Level 1 and its story | Pass |
-| Window resize: canvas matches the window (1630×837) | Pass |
-| Served **without** compression headers (`--no-headers`): game still loads | Pass |
-| Console | No errors. Unity logs "Trying to get length of sound which is not loaded yet" while audio streams in (harmless) |
+| Loads to the Main Menu; no touch controls; crosshair shown; fullscreen button bottom-centre | Pass |
+| Keyboard movement, mouse aim, left-click shooting (ammo 12 → 11) | Pass |
+| Console | No errors |
 
-Not verified in the browser:
+### Phone, **browser emulation** (Android Chrome user agent, 5 touch points, coarse pointer; real `TouchEvent`s sent to the canvas)
 
-- **Fullscreen.** The button issues a genuine fullscreen request, but the browser pane used for testing doesn't grant fullscreen. Check it once in Chrome, Edge or Firefox.
-- **Later levels.** The support companion (arrival, +3 HP heal capped at max HP, 10 s cooldown, one at a time), bosses, level progression and victory weren't reached in the browser, because automated aiming is too slow for real-time combat. The same C# code was tested in the Unity editor: see README §8.
-- **The live Vercel deployment.** It hasn't been deployed yet; see §5.
+| Check | Result |
+|---|---|
+| Portrait 375×812 / 360×740: rotate screen with phone icon and the exact message | Pass |
+| Landscape 740×360: touch mode detected automatically; canvas fills the screen; no page scrolling | Pass |
+| Main menu, story box, pause menu and settings fit the short screen | Pass |
+| Tap PLAY; tap SKIP (touch wording "SKIP >>") | Pass |
+| **Two fingers at once**: left stick drag → move, right stick drag past the fire zone → aim and fire (ammo 12 → 5, kills scored) | Pass |
+| Releasing both fingers stops movement and firing (no stuck input) | Pass |
+| RELOAD button, pause button, RESUME/SETTINGS/RETRY LEVEL by tap | Pass |
+| Settings shows CONTROLS: AUTO and GRAPHICS: MEDIUM (phone default) | Pass |
+| Rotate to portrait during play: the game pauses; back to landscape: it resumes on its own | Pass |
+| Page hidden (tab/app switch): the game pauses and stays paused until RESUME | Pass |
+| Fullscreen button hidden over story / pause / settings / end screens, shown on the menu and during play | Pass |
+| Console | No errors or warnings |
+
+### Unity editor (same C# code), touch mode forced
+
+| Check | Result |
+|---|---|
+| Desktop mode unchanged: touch layer hidden, crosshair on, HUD in original places | Pass |
+| Touch mode: touch layer shown, crosshair off, health/companion/ammo moved to the top corners, reload hint hidden | Pass |
+| Touch input moves at full speed (5 u/s) while aiming up and firing at the normal fire rate; reload queued by button | Pass |
+| REVIVE appears only next to a downed companion; holding it revives (4/8 HP) | Pass |
+| Bullet pooling under the Level 5 boss: 9 bullet objects reused for every shot, no errors | Pass |
+
+### Not tested (needs real devices)
+
+- **Real phones and tablets**: Android Chrome on a physical phone, iPhone Safari, iPad, Android tablets. Everything
+  above used desktop Chromium emulating a phone. Safari (WebKit) behaviour, real multi-finger hardware, real frame rates,
+  memory limits and audio interruptions (phone calls) still need a check on actual devices.
+- Fullscreen and orientation lock: the test browser pane does not grant fullscreen.
+- The support companion and bosses were not played through on the phone emulation. Their code is unchanged from the
+  desktop version tested in the editor; only the revive input is new, and that was tested in the editor in touch mode.
+- The live Vercel deployment of this version: not pushed or deployed yet.

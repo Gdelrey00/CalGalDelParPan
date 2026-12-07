@@ -3,7 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+    <!-- no pinch / double-tap zoom on phones; draw under notches and handle them with safe-area padding -->
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0b0c14">
     <title>CalGalDelParPan | San Vicente Survival Shooter</title>
     <link rel="icon" type="image/png" href="TemplateData/favicon.png">
     <link rel="stylesheet" href="TemplateData/style.css">
@@ -19,12 +24,23 @@
         <div id="bar"><div id="bar-fill"></div></div>
         <p id="loading-text">Loading… 0%</p>
         <div class="checker"></div>
-        <p class="hint">WASD / Arrows move · Mouse aims · Left click shoots · R reloads · ESC or P pauses · E revives your support</p>
+        <p class="hint" id="hint-desktop">WASD / Arrows move · Mouse aims · Left click shoots · R reloads · ESC or P pauses · E revives your support</p>
+        <p class="hint" id="hint-touch" hidden>Left stick moves · Right stick aims (push further to shoot) · Buttons reload, pause and revive · Play in landscape</p>
       </div>
 
       <div id="error" hidden></div>
-      <div id="mobile-note" hidden>This game needs a keyboard and mouse. Please play on a desktop or laptop browser.</div>
-      <button id="fullscreen" title="Fullscreen (Esc exits)" aria-label="Fullscreen" hidden>&#x26F6;</button>
+      <button id="fullscreen" title="Fullscreen" aria-label="Fullscreen" hidden>&#x26F6;</button>
+    </div>
+
+    <!-- shown on touch devices held in portrait; the game pauses until landscape -->
+    <div id="rotate" hidden>
+      <svg class="phone" viewBox="0 0 120 120" aria-hidden="true">
+        <rect x="38" y="14" width="44" height="92" rx="8" fill="none" stroke="#ffffff" stroke-width="6"/>
+        <circle cx="60" cy="96" r="4" fill="#ffffff"/>
+        <path d="M18 70 a42 42 0 0 1 26 -48" fill="none" stroke="#ffd84a" stroke-width="5" stroke-linecap="round"/>
+        <path d="M40 14 l6 8 l-10 2 z" fill="#ffd84a"/>
+      </svg>
+      <p>Please rotate your device to landscape mode for the best gaming experience.</p>
     </div>
 
     <script>
@@ -34,7 +50,17 @@
       var loadingText = document.getElementById("loading-text");
       var errorBox = document.getElementById("error");
       var fullscreenButton = document.getElementById("fullscreen");
+      var rotateOverlay = document.getElementById("rotate");
+      var gameRoot = document.getElementById("game");
       var gameStarted = false;
+
+      // Touch device = a touchscreen with a coarse pointer (phones, tablets).
+      var isTouchDevice = (navigator.maxTouchPoints > 0 || "ontouchstart" in window) &&
+                          window.matchMedia("(pointer: coarse)").matches;
+      if (isTouchDevice) {
+        document.getElementById("hint-desktop").hidden = true;
+        document.getElementById("hint-touch").hidden = false;
+      }
 
       function showError(message) {
         errorBox.textContent = message;
@@ -47,23 +73,77 @@
         else console.warn(msg);
       }
 
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent))
-        document.getElementById("mobile-note").hidden = false;
+      function sendToGame(method) {
+        if (window.unityInstance) window.unityInstance.SendMessage("WebBridge", method);
+      }
 
-      // Keep the browser from scrolling, opening the context menu or dragging while playing.
+      // ---- orientation: landscape on touch devices (Unity pauses the game while in portrait)
+      function updateOrientation() {
+        var portrait = window.innerHeight > window.innerWidth;
+        rotateOverlay.hidden = !(isTouchDevice && portrait);
+      }
+      window.addEventListener("resize", updateOrientation);
+      window.addEventListener("orientationchange", function () { setTimeout(updateOrientation, 150); });
+      updateOrientation();
+
+      // ---- pause when the tab or app is hidden; release any held controls when coming back
+      document.addEventListener("visibilitychange", function () {
+        sendToGame(document.hidden ? "OnPageHidden" : "OnPageVisible");
+      });
+      window.addEventListener("pagehide", function () { sendToGame("OnPageHidden"); });
+
+      // ---- mobile browser behaviour inside the game area only
+      // no scrolling, pinch zoom, double-tap zoom, long-press menu or text selection over the game;
+      // preventing default on touchstart also stops browsers from sending fake mouse clicks after taps
+      canvas.addEventListener("touchstart", function (e) { e.preventDefault(); }, { passive: false });
+      canvas.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+      gameRoot.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+      document.addEventListener("dblclick", function (e) { e.preventDefault(); });
       canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       window.addEventListener("keydown", function (e) {
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].indexOf(e.key) >= 0) e.preventDefault();
       });
       canvas.addEventListener("pointerdown", function () { canvas.focus(); });
 
-      // Ctrl is a fire key, and Ctrl+W / Ctrl+R close or reload the tab in most browsers (pages cannot
+      // Ctrl is a fire key, and Ctrl+W / Ctrl+R close or reload the tab in desktop browsers (pages cannot
       // block those shortcuts). Ask before leaving once the game is running, so progress isn't lost by accident.
       window.addEventListener("beforeunload", function (e) {
-        if (!gameStarted) return;
+        if (!gameStarted || isTouchDevice) return;
         e.preventDefault();
         e.returnValue = "";
       });
+
+      // ---- fullscreen (with landscape lock where supported); hidden where the browser has no fullscreen (iPhone)
+      function fullscreenSupported() {
+        return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+      }
+      function isFullscreen() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement);
+      }
+      function enterFullscreen() {
+        var request = gameRoot.requestFullscreen || gameRoot.webkitRequestFullscreen;
+        if (!request) return;
+        var result = request.call(gameRoot);
+        var lock = function () {
+          if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {});
+        };
+        if (result && result.then) result.then(lock).catch(function () {}); else lock();
+      }
+      function exitFullscreen() {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) exit.call(document);
+      }
+      // Visible when the browser supports fullscreen, the game has started, the game says the
+      // bottom-centre spot is free (main menu / active play), and not on a touch device already in fullscreen.
+      window.cgFullscreenAllowed = true;
+      window.cgUpdateFullscreenButton = function () {
+        var show = gameStarted && fullscreenSupported() && window.cgFullscreenAllowed &&
+                   !(isTouchDevice && isFullscreen());
+        fullscreenButton.hidden = !show;
+      };
+      document.addEventListener("fullscreenchange", window.cgUpdateFullscreenButton);
+      document.addEventListener("webkitfullscreenchange", window.cgUpdateFullscreenButton);
 
       var buildUrl = "Build";
       var loaderUrl = buildUrl + "/WebBuild.loader.js";
@@ -77,8 +157,8 @@
         productName: "CalGalDelParPan",
         productVersion: "1.0",
         showBanner: unityShowBanner,
-        // Cap the render resolution on high-DPI screens to keep the frame rate up.
-        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+        // Cap the render resolution on high-DPI screens to keep the frame rate up (phones are often 3x).
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.25 : 1.5),
         // Save PlayerPrefs (high score, checkpoint, settings) to browser storage automatically.
         autoSyncPersistentDataPath: true,
       };
@@ -97,15 +177,12 @@
           window.unityInstance = unityInstance;
           gameStarted = true;
           loading.hidden = true;
-          fullscreenButton.hidden = false;
-          // Request fullscreen directly inside the click (browsers only allow it during a user gesture).
-          var gameRoot = document.getElementById("game");
+          // request fullscreen directly inside the click / tap (browsers require a user gesture)
           fullscreenButton.onclick = function () {
-            if (document.fullscreenElement) document.exitFullscreen();
-            else if (gameRoot.requestFullscreen) gameRoot.requestFullscreen().catch(function () { unityInstance.SetFullscreen(1); });
-            else unityInstance.SetFullscreen(1);
+            if (isFullscreen()) exitFullscreen(); else enterFullscreen();
             canvas.focus();
           };
+          window.cgUpdateFullscreenButton();
           canvas.focus();
         }).catch(function (message) {
           loading.hidden = true;

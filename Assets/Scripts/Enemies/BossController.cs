@@ -259,8 +259,7 @@ public class BossController : MonoBehaviour, IDamageable
     {
         if (dead) return;
         var a = GameAssets.I;
-        var go = Instantiate(a.enemyBulletPrefab, transform.position, Quaternion.identity);
-        var b = go.GetComponent<Bullet>();
+        var b = Bullet.Spawn(a.enemyBulletPrefab, transform.position);
         b.fromPlayer = false;
         b.lifeTime = 6f;
         Sprite s = data.projectileSprite != null ? data.projectileSprite : a.orbRed;

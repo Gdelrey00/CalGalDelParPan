@@ -719,6 +719,7 @@ public static class GameBuilder
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.matchWidthOrHeight = 0.5f;
         go.AddComponent<GraphicRaycaster>();
+        go.AddComponent<ResponsiveCanvas>(); // larger UI on small touch screens
 
         var es = new GameObject("EventSystem");
         es.AddComponent<EventSystem>();
@@ -923,7 +924,7 @@ public static class GameBuilder
     static SettingsPanel MakeSettings(Transform parent)
     {
         var root = Dim("Settings", parent, new Color(0, 0, 0, 0.6f));
-        var box = Box(root, new Vector2(720, 640));
+        var box = Box(root, new Vector2(720, 800));
         var title = Txt("Title", box, "SETTINGS", 64, Gold);
         Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -36), new Vector2(600, 80));
         var sp = root.gameObject.AddComponent<SettingsPanel>();
@@ -947,6 +948,14 @@ public static class GameBuilder
         sp.fullscreenToggle = MakeToggle("FullscreenToggle", box, "FULLSCREEN");
         Place((RectTransform)sp.fullscreenToggle.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -440), new Vector2(560, 56));
         UnityEventTools.AddPersistentListener(sp.fullscreenToggle.onValueChanged, sp.OnFullscreenChanged);
+
+        // input mode (Auto / Touch / Keyboard & Mouse) and graphics quality (Low / Medium / High)
+        var ctl = Btn("ControlsButton", box, "CONTROLS:  AUTO", sp.CycleControls, new Vector2(560, 62), 28, true);
+        Place((RectTransform)ctl.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -515), new Vector2(560, 62));
+        sp.controlsLabel = ctl.GetComponentInChildren<TextMeshProUGUI>();
+        var gfx = Btn("GraphicsButton", box, "GRAPHICS:  HIGH", sp.CycleGraphics, new Vector2(560, 62), 28, true);
+        Place((RectTransform)gfx.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -592), new Vector2(560, 62));
+        sp.graphicsLabel = gfx.GetComponentInChildren<TextMeshProUGUI>();
 
         var back = Btn("BackButton", box, "BACK", sp.Close, new Vector2(360, 80));
         Place((RectTransform)back.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(360, 80));
@@ -1048,6 +1057,16 @@ public static class GameBuilder
             32, Color.white, TextAlignmentOptions.TopLeft, true, FontStyles.Normal);
         controls.textWrappingMode = TextWrappingModes.Normal;
         Place(controls.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(70, -140), new Vector2(620, 520));
+        var howHint = controls.gameObject.AddComponent<InputHintText>();
+        howHint.desktopText = controls.text;
+        howHint.touchText =
+            "<color=#FFD84A>LEFT STICK</color>   Move\n" +
+            "<color=#FFD84A>RIGHT STICK</color>   Aim (push further to shoot)\n" +
+            "<color=#FFD84A>R BUTTON</color>   Reload\n" +
+            "<color=#FFD84A>II BUTTON</color>   Pause\n" +
+            "<color=#FFD84A>HOLD REVIVE</color>   Revive your support\n\n" +
+            "Play in landscape. Survive 10 levels across the school, the hospital and the police station. " +
+            "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you.";
         string[] pick = { "pickup_heal", "pickup_rapid", "pickup_spread", "pickup_shield" };
         string[] pickText = { "HEAL  +3 HP", "RAPID FIRE", "SPREAD SHOT", "SHIELD" };
         for (int i = 0; i < 4; i++)
@@ -1159,6 +1178,7 @@ public static class GameBuilder
         var ui = canvas.gameObject.AddComponent<UIManager>();
         BuildHud(c, ui);
         cm.hud = BuildCompanionHud(c.Find("HUD"), c);
+        BuildTouchControls(c);
         lm.story = BuildStory(c);
         BuildPause(c, ui, gm);
         BuildEndPanels(c, ui, gm);
@@ -1383,6 +1403,108 @@ public static class GameBuilder
 
     static Sprite CompanionPortrait => Spr("Portraits/companion_face.png");
 
+    // Twin-stick touch controls (shown only in touch mode during play) and the touch-mode HUD layout.
+    static void BuildTouchControls(Transform c)
+    {
+        var layer = UI("TouchLayer", c);
+        Stretch(layer);
+        var tc = layer.gameObject.AddComponent<TouchControls>();
+
+        var controls = UI("Controls", layer);
+        Stretch(controls);
+        tc.root = controls.gameObject.AddComponent<CanvasGroup>();
+
+        Sprite circle = Spr("Pixel/circle.png"), ring = Spr("Pixel/ring.png");
+        const float radius = 120f;
+
+        VirtualJoystick Stick(string name, Vector2 zoneMin, Vector2 zoneMax, Vector2 homeAnchor, Vector2 home, Color knobColor, string caption)
+        {
+            var zone = Img(name, controls, null, new Color(0, 0, 0, 0)); // invisible touch area
+            zone.raycastTarget = true;
+            zone.rectTransform.anchorMin = zoneMin;
+            zone.rectTransform.anchorMax = zoneMax;
+            zone.rectTransform.offsetMin = zone.rectTransform.offsetMax = Vector2.zero;
+            var js = zone.gameObject.AddComponent<VirtualJoystick>();
+
+            var stickBase = UI("Base", zone.transform);
+            Place(stickBase, homeAnchor, new Vector2(0.5f, 0.5f), home, new Vector2(radius * 2 + 40, radius * 2 + 40));
+            js.group = stickBase.gameObject.AddComponent<CanvasGroup>();
+            js.group.blocksRaycasts = false;
+            var fill = Img("Fill", stickBase, circle, new Color(0.05f, 0.05f, 0.1f, 0.45f));
+            Stretch(fill.rectTransform);
+            var rim = Img("Rim", stickBase, ring, new Color(1f, 1f, 1f, 0.8f));
+            Stretch(rim.rectTransform);
+            var knob = Img("Knob", stickBase, circle, knobColor);
+            Place(knob.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 120));
+            var knobRim = Img("KnobRim", knob.transform, ring, new Color(0.08f, 0.06f, 0.1f, 0.9f));
+            Stretch(knobRim.rectTransform);
+            var cap = Txt("Caption", stickBase, caption, 22, new Color(1, 1, 1, 0.85f), TextAlignmentOptions.Center, true);
+            Place(cap.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0, -6), new Vector2(300, 30));
+
+            js.stickBase = stickBase;
+            js.knob = knob.rectTransform;
+            js.radius = radius;
+            return js;
+        }
+
+        tc.moveStick = Stick("MoveZone", new Vector2(0, 0), new Vector2(0.45f, 0.62f), new Vector2(0, 0), new Vector2(230, 230), new Color(1f, 1f, 1f, 0.95f), "MOVE");
+        tc.aimStick = Stick("AimZone", new Vector2(0.55f, 0), new Vector2(1, 0.62f), new Vector2(1, 0), new Vector2(-230, 230), new Color(0.95f, 0.3f, 0.3f, 0.95f), "AIM + FIRE");
+
+        TouchButton Button(string name, Vector2 anchor, Vector2 pos, float size, Color color, string label, Sprite icon)
+        {
+            var bg = Img(name, controls, circle, color);
+            bg.raycastTarget = true;
+            Place(bg.rectTransform, anchor, new Vector2(0.5f, 0.5f), pos, new Vector2(size, size));
+            var rim = Img("Rim", bg.transform, ring, new Color(1f, 1f, 1f, 0.85f));
+            Stretch(rim.rectTransform);
+            if (icon != null)
+            {
+                var ic = Img("Icon", bg.transform, icon, Color.white);
+                ic.preserveAspect = true;
+                Place(ic.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 12), new Vector2(size * 0.42f, size * 0.42f));
+            }
+            var t = Txt("Label", bg.transform, label, 22, Color.white, TextAlignmentOptions.Center, true);
+            Place(t.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, icon != null ? -size * 0.25f : 0), new Vector2(size * 1.2f, 60));
+            var tb = bg.gameObject.AddComponent<TouchButton>();
+            tb.group = bg.gameObject.AddComponent<CanvasGroup>();
+            return tb;
+        }
+
+        tc.reloadButton = Button("ReloadButton", new Vector2(1, 0), new Vector2(-500, 110), 130, new Color(0.18f, 0.2f, 0.32f, 0.9f), "RELOAD", Spr("UI/icon_bullet.png"));
+        tc.reviveButton = Button("ReviveButton", new Vector2(1, 0), new Vector2(-500, 290), 150, new Color(0.16f, 0.55f, 0.3f, 0.95f), "HOLD\nREVIVE", Spr("UI/icon_heal.png"));
+        tc.reviveButton.gameObject.SetActive(false);
+
+        // pause: under the score and ammo panels in the top-right column
+        var pauseBg = Img("PauseButton", controls, panelSprite, Color.white, true, 0.18f);
+        pauseBg.raycastTarget = true;
+        Place(pauseBg.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-36, -280), new Vector2(104, 104));
+        foreach (float x in new[] { -15f, 15f })
+        {
+            var bar = Img("Bar", pauseBg.transform, null, Color.white);
+            Place(bar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, 0), new Vector2(18, 50));
+        }
+        tc.pauseButton = pauseBg.gameObject.AddComponent<TouchButton>();
+        tc.pauseButton.group = pauseBg.gameObject.AddComponent<CanvasGroup>();
+        tc.pauseButton.idleOpacity = 0.85f;
+
+        // touch-mode HUD: bottom panels move to the top corners, away from the thumbs
+        TouchControls.HudPlacement H(string path, Vector2 anchor, Vector2 pivot, Vector2 pos, float scale, bool hide = false)
+        {
+            var t = c.Find(path) as RectTransform;
+            if (t == null) Debug.LogWarning("[Touch HUD] missing " + path);
+            return new TouchControls.HudPlacement { target = t, anchor = anchor, pivot = pivot, position = pos, scale = scale, hideInTouch = hide };
+        }
+        Vector2 TL = new Vector2(0, 1), TR = new Vector2(1, 1);
+        tc.hudPlacements.Add(H("HUD/LevelGroup", TL, TL, new Vector2(36, -24), 0.8f));
+        tc.hudPlacements.Add(H("HUD/HealthGroup", TL, TL, new Vector2(36, -196), 0.8f));
+        tc.hudPlacements.Add(H("HUD/CompanionHUD/CompanionPanel", TL, TL, new Vector2(36, -300), 0.8f));
+        tc.hudPlacements.Add(H("HUD/ScoreGroup", TR, TR, new Vector2(-36, -24), 0.8f));
+        tc.hudPlacements.Add(H("HUD/AmmoGroup", TR, TR, new Vector2(-36, -160), 0.8f));
+        tc.hudPlacements.Add(H("HUD/ReloadHint", TR, TR, Vector2.zero, 1f, true));
+
+        controls.gameObject.SetActive(false);
+    }
+
     static StoryDialogUI BuildStory(Transform c)
     {
         var root = UI("Story", c);
@@ -1410,7 +1532,15 @@ public static class GameBuilder
         Stretch(mt.rectTransform, 60, 20, 0, 4);
         story.mapTitle = mt;
         var skip = Txt("SkipHint", root, "ESC  SKIP", 24, new Color(1, 1, 1, 0.7f), TextAlignmentOptions.TopRight, false);
-        Place(skip.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -40), new Vector2(300, 30));
+        var skipHint = skip.gameObject.AddComponent<InputHintText>();
+        skipHint.desktopText = "ESC  SKIP";
+        skipHint.touchText = "SKIP  >>";
+        Place(skip.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -26), new Vector2(300, 60));
+        // tappable on touch screens (ESC still skips on keyboards)
+        skip.raycastTarget = true;
+        var skipButton = skip.gameObject.AddComponent<Button>();
+        skipButton.transition = Selectable.Transition.None;
+        UnityEventTools.AddPersistentListener(skipButton.onClick, story.Skip);
 
         // portrait card (left), like the reference: a framed picture beside the speech box
         var frame = Img("PortraitFrame", root, panelLightSprite, Color.white, true, 0.18f);
@@ -1434,6 +1564,9 @@ public static class GameBuilder
         Stretch(body.rectTransform, 50, 50, 56, 50);
         story.bodyText = body;
         var hint = Txt("Continue", box.transform, "CLICK  >>", 26, Red, TextAlignmentOptions.BottomRight, false);
+        var contHint = hint.gameObject.AddComponent<InputHintText>();
+        contHint.desktopText = "CLICK  >>";
+        contHint.touchText = "TAP  >>";
         Place(hint.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-36, 18), new Vector2(300, 34));
         story.continueHint = hint;
         root.gameObject.SetActive(false);
@@ -1454,6 +1587,9 @@ public static class GameBuilder
         Btn("MainMenuButton", col, "MAIN MENU", gm.LoadMainMenu, new Vector2(420, 76), 34, true);
         Btn("QuitButton", col, "QUIT", gm.QuitGame, new Vector2(420, 76), 34, true);
         var hint = Txt("Hint", box, "ESC or P to resume", 22, new Color(1, 1, 1, 0.55f), TextAlignmentOptions.Bottom, false);
+        var pauseHint = hint.gameObject.AddComponent<InputHintText>();
+        pauseHint.desktopText = "ESC or P to resume";
+        pauseHint.touchText = "Tap RESUME to continue";
         Place(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(500, 30));
         root.gameObject.SetActive(false);
         ui.pausePanel = root.gameObject;

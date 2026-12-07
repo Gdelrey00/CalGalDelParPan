@@ -10,7 +10,7 @@ Level 5, the hospital boss on Level 7 and the final boss on Level 10.
 Developers (from the GDD): Cala-or · Delos Reyes · Galapon · Panotolan · Parpan
 
 **▶ Play in your browser: <https://calgaldelparpan.vercel.app>**
-(desktop browser with keyboard and mouse; the first load downloads about 34 MB)
+(desktop, phone or tablet; landscape on touch devices; the first load downloads about 33 MB)
 
 ---
 
@@ -113,15 +113,25 @@ Close Unity before pulling changes to scenes, or let Unity reload the scene when
 
 ### Controls
 
-| Action | Input |
-|---|---|
-| Move | WASD / Arrow keys |
-| Aim | Mouse |
-| Shoot | Left click or Ctrl (hold for automatic fire) |
-| Reload | R (it also reloads automatically when the magazine is empty) |
-| Pause / back | Esc or P (in browser fullscreen the first Esc leaves fullscreen) |
-| Advance a story line | Click / Space / Enter (Esc skips the scene) |
-| Revive the support companion | Stand next to it and hold E |
+| Action | Keyboard & mouse | Touch (phones and tablets) |
+|---|---|---|
+| Move | WASD / Arrow keys | **Left stick** (bottom-left; touch anywhere on the left side) |
+| Aim | Mouse | **Right stick** (bottom-right) |
+| Shoot | Left click or Ctrl (hold for automatic fire) | Push the right stick **past half-way**; release to stop |
+| Reload | R (it also reloads automatically when the magazine is empty) | **RELOAD** button |
+| Pause / back | Esc or P (in browser fullscreen the first Esc leaves fullscreen) | **II** button (top-right) |
+| Advance / skip a story line | Click / Space / Enter; Esc skips | Tap; **SKIP >>** (top-right) skips |
+| Revive the support companion | Stand next to it and hold E | Stand next to it and hold **REVIVE** (appears only then) |
+| Menus, Resume, Restart, Settings | Mouse | Tap the buttons |
+
+**One game for every device.** The same build and URL work on desktop browsers, phones and tablets:
+
+- **Switching controls.** The game picks the controls automatically. A touch shows the on-screen sticks; pressing a key or moving a mouse hides them again (hybrid laptops and tablets with keyboards). **Settings → CONTROLS** cycles *Auto → Touch → Keyboard & Mouse* to force one.
+- **Simultaneous touch.** Both sticks and the buttons can be held at the same time, so you can move and shoot together.
+- **Landscape only on touch devices.** In portrait the page shows *"Please rotate your device to landscape mode for the best gaming experience."* and the game pauses. It resumes automatically in landscape.
+- **Touch-mode HUD.** In touch mode the health, companion and ammo panels move to the top corners so your thumbs don't cover them, and the whole UI is drawn larger on small screens.
+- **Settings → GRAPHICS** (*Low / Medium / High*) reduces visual effects and caps Low at 30 FPS for older phones. It never changes gameplay or difficulty. The default is Medium on phones and tablets, High elsewhere.
+- **Leaving the game.** Switching tab or app pauses the game, and held controls are released.
 
 ---
 

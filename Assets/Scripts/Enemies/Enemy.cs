@@ -176,8 +176,7 @@ public class Enemy : MonoBehaviour, IDamageable
         else if (data.ability == EnemyAbility.Shooter)
         {
             var a = GameAssets.I;
-            var go = Instantiate(a.enemyBulletPrefab, rb.position + Vector2.up * 0.4f, Quaternion.identity);
-            var b = go.GetComponent<Bullet>();
+            var b = Bullet.Spawn(a.enemyBulletPrefab, rb.position + Vector2.up * 0.4f);
             b.fromPlayer = false;
             b.Init(toPlayer.normalized, data.projectileSpeed, data.projectileDamage, data.projectileSprite != null ? data.projectileSprite : a.orbRed, 1f, false, new Color(1f, 0.4f, 0.4f));
             AudioManager.Play(Sfx.EnemyShot, 0.5f);

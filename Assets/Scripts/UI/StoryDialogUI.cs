@@ -39,7 +39,7 @@ public class StoryDialogUI : MonoBehaviour
     {
         bool requested = advanceRequested;
         advanceRequested = false;
-        return requested || Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return);
+        return requested || GameInput.AdvancePressed; // click / Space / Enter, or a tap
     }
 
     bool SkipPressed()

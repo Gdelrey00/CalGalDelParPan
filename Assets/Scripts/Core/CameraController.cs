@@ -36,7 +36,7 @@ public class CameraController : MonoBehaviour
 
     public void Snap()
     {
-        cam.orthographicSize = fullView ? FullMapSize : followSize;
+        cam.orthographicSize = fullView ? FullMapSize : FollowSize;
         transform.position = Desired();
         velocity = Vector3.zero;
     }
@@ -64,8 +64,18 @@ public class CameraController : MonoBehaviour
             p = target.position;
             if (Time.timeScale > 0f && lookAhead > 0f)
             {
-                Vector3 mouse = cam.ScreenToWorldPoint(Input.mousePosition);
-                Vector3 lean = Vector3.ClampMagnitude((mouse - target.position) * 0.2f, lookAhead);
+                Vector3 lean;
+                if (GameInput.TouchMode)
+                {
+                    // lean toward the aim direction of the right stick
+                    if (aimSource == null) aimSource = target.GetComponent<PlayerShooting>();
+                    lean = GameInput.TouchAimActive && aimSource != null ? (Vector3)(aimSource.AimDirection * lookAhead * 0.8f) : Vector3.zero;
+                }
+                else
+                {
+                    Vector3 mouse = cam.ScreenToWorldPoint(Input.mousePosition);
+                    lean = Vector3.ClampMagnitude((mouse - target.position) * 0.2f, lookAhead);
+                }
                 p += lean;
             }
         }
@@ -81,7 +91,7 @@ public class CameraController : MonoBehaviour
     {
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
-        float targetSize = fullView ? FullMapSize : followSize;
+        float targetSize = fullView ? FullMapSize : FollowSize;
         cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, targetSize, 1f - Mathf.Exp(-zoomSpeed * dt));
 
         Vector3 pos = Vector3.SmoothDamp(transform.position - ShakeOffsetLast, Desired(), ref velocity, smoothTime);
@@ -97,4 +107,9 @@ public class CameraController : MonoBehaviour
     }
 
     Vector3 ShakeOffsetLast;
+    PlayerShooting aimSource;
+
+    // Fair visibility: never show less than the designed 16:9 width. Narrower screens (4:3 tablets)
+    // zoom out a little instead of losing the sides; wider phones keep the same height.
+    float FollowSize => followSize * Mathf.Max(1f, (16f / 9f) / Mathf.Max(0.1f, cam.aspect));
 }

@@ -39,7 +39,30 @@ public static class GameSettings
         get => PlayerPrefs.GetInt(CheckpointKey, 0);
         set { PlayerPrefs.SetInt(CheckpointKey, value); PlayerPrefs.Save(); }
     }
+
+    // Auto (switch to whatever the player touches or presses), Touch, or Keyboard & Mouse.
+    public static ControlMode Controls
+    {
+        get => (ControlMode)Mathf.Clamp(PlayerPrefs.GetInt("cg_control_mode", 0), 0, 2);
+        set { PlayerPrefs.SetInt("cg_control_mode", (int)value); PlayerPrefs.Save(); }
+    }
+
+    // 0 Low, 1 Medium, 2 High. Defaults to Medium on phones/tablets and High elsewhere.
+    // Only affects visual effects and frame-rate cap, never gameplay or difficulty.
+    public static int GraphicsQuality
+    {
+        get
+        {
+            int q = PlayerPrefs.GetInt("cg_graphics_quality", -1);
+            return q < 0 ? (Application.isMobilePlatform ? 1 : 2) : Mathf.Clamp(q, 0, 2);
+        }
+        set { PlayerPrefs.SetInt("cg_graphics_quality", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); }
+    }
+
+    public static readonly string[] GraphicsNames = { "LOW", "MEDIUM", "HIGH" };
 }
+
+public enum ControlMode { Auto, Touch, KeyboardMouse }
 
 // Values carried across a scene reload (Retry / Continue / Restart).
 public static class GameSession

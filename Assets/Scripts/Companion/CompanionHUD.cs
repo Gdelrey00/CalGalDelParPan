@@ -117,15 +117,17 @@ public class CompanionHUD : MonoBehaviour
         rt.anchoredPosition = home;
     }
 
+    // Pops relative to the panel's current scale (the touch layout shrinks the panel).
     static IEnumerator Pop(Transform t)
     {
+        Vector3 baseScale = t.localScale;
         float k = 0f;
         while (k < 1f)
         {
             k += Time.unscaledDeltaTime * 5f;
-            t.localScale = Vector3.one * Mathf.Lerp(1.2f, 1f, Mathf.SmoothStep(0f, 1f, k));
+            t.localScale = baseScale * Mathf.Lerp(1.2f, 1f, Mathf.SmoothStep(0f, 1f, k));
             yield return null;
         }
-        t.localScale = Vector3.one;
+        t.localScale = baseScale;
     }
 }

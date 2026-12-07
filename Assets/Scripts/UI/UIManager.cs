@@ -108,6 +108,7 @@ public class UIManager : MonoBehaviour
             damageFlash.color = c;
         }
 
+        RefreshCrosshair();
         if (crosshair != null && crosshair.gameObject.activeSelf)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, Input.mousePosition, null, out Vector2 local);
@@ -192,9 +193,19 @@ public class UIManager : MonoBehaviour
         if (damageFlash != null) damageFlash.color = new Color(0.9f, 0.08f, 0.1f, 0.85f);
     }
 
+    bool crosshairWanted;
+
+    // The mouse crosshair is only shown in keyboard & mouse mode (touch play aims with the right stick).
     public void SetCrosshairVisible(bool on)
     {
-        if (crosshair != null) crosshair.gameObject.SetActive(on);
+        crosshairWanted = on;
+        RefreshCrosshair();
+    }
+
+    void RefreshCrosshair()
+    {
+        bool show = crosshairWanted && !GameInput.TouchMode;
+        if (crosshair != null && crosshair.gameObject.activeSelf != show) crosshair.gameObject.SetActive(show);
     }
 
     public void ShowBanner(string title, string subtitle, float duration)
