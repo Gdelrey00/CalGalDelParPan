@@ -69,6 +69,7 @@ public class UIManager : MonoBehaviour
 
     void Start()
     {
+        PlatformUI.HideQuitButtonsOnWeb(transform.root);
         var p = GameObject.FindGameObjectWithTag("Player");
         if (p != null)
         {

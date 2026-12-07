@@ -103,6 +103,8 @@ Close Unity before pulling changes to scenes, or let Unity reload the scene when
 | Console shows `DirectoryNotFoundException` / `FileNotFoundException` for a file under `Library\PackageCache\…` | The project folder path is too long for Windows (260-character limit) | Move or clone the project to a short path such as `C:\Projects\CalGalDelParPan` |
 | Text shows as squares or is missing | TextMesh Pro font not imported | The font is in the repository under `Assets/TextMesh Pro`; run `git lfs pull` |
 
+**Play in a web browser / deploy to Vercel:** see [DEPLOYMENT.md](DEPLOYMENT.md) (menu **CalGalDelParPan → Build Web (WebGL for Vercel)**).
+
 **Build a standalone game:** File → Build Profiles → Windows → Build. The scene list is already set:
 `Scenes/MainMenu` (index 0) then `barilgame` (index 1).
 
@@ -114,7 +116,7 @@ Close Unity before pulling changes to scenes, or let Unity reload the scene when
 | Aim | Mouse |
 | Shoot | Left click or Ctrl (hold for automatic fire) |
 | Reload | R (it also reloads automatically when the magazine is empty) |
-| Pause / back | Esc |
+| Pause / back | Esc or P (in browser fullscreen the first Esc leaves fullscreen) |
 | Advance a story line | Click / Space / Enter (Esc skips the scene) |
 | Revive the support companion | Stand next to it and hold E |
 

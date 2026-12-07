@@ -169,3 +169,6 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Web build served by Vercel straight from Git: these must be real files, never Git LFS pointers.
+WebBuild/** -filter -diff -merge -text

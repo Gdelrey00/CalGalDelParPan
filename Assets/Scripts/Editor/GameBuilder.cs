@@ -1042,7 +1042,7 @@ public static class GameBuilder
             "<color=#FFD84A>MOUSE</color>   Aim\n" +
             "<color=#FFD84A>LEFT CLICK / CTRL</color>   Shoot\n" +
             "<color=#FFD84A>R</color>   Reload\n" +
-            "<color=#FFD84A>ESC</color>   Pause\n\n" +
+            "<color=#FFD84A>ESC / P</color>   Pause\n\n" +
             "Survive 10 levels across the school, the hospital and the police station. " +
             "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you.",
             32, Color.white, TextAlignmentOptions.TopLeft, true, FontStyles.Normal);
@@ -1453,7 +1453,7 @@ public static class GameBuilder
         Btn("SettingsButton", col, "SETTINGS", ui.OpenSettings, new Vector2(420, 76), 34, true);
         Btn("MainMenuButton", col, "MAIN MENU", gm.LoadMainMenu, new Vector2(420, 76), 34, true);
         Btn("QuitButton", col, "QUIT", gm.QuitGame, new Vector2(420, 76), 34, true);
-        var hint = Txt("Hint", box, "ESC to resume", 22, new Color(1, 1, 1, 0.55f), TextAlignmentOptions.Bottom, false);
+        var hint = Txt("Hint", box, "ESC or P to resume", 22, new Color(1, 1, 1, 0.55f), TextAlignmentOptions.Bottom, false);
         Place(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(500, 30));
         root.gameObject.SetActive(false);
         ui.pausePanel = root.gameObject;

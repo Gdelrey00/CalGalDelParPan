@@ -1,0 +1,139 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0c14;
+  color: #ffffff;
+  font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+}
+
+/* The canvas always fills the browser window; Unity scales the camera and UI to fit. */
+#unity-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #0b0c14;
+  outline: none;
+  cursor: crosshair;
+}
+
+#loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(ellipse at center, #1d2133 0%, #0b0c14 75%);
+  text-align: center;
+}
+
+#loading[hidden] { display: none; }
+
+#loading h1 {
+  margin: 0;
+  font-size: clamp(36px, 7vw, 84px);
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-shadow: 4px 4px 0 #140f1c, -2px -2px 0 #140f1c, 2px -2px 0 #140f1c, -2px 2px 0 #140f1c;
+}
+
+#loading .subtitle {
+  margin: 0;
+  color: #ffd84a;
+  font-weight: 700;
+  letter-spacing: 2px;
+  font-size: clamp(14px, 2vw, 22px);
+}
+
+.checker {
+  width: min(560px, 80vw);
+  height: 14px;
+  background-image:
+    linear-gradient(45deg, #dc2834 25%, transparent 25%, transparent 75%, #dc2834 75%),
+    linear-gradient(45deg, #dc2834 25%, #f5f0eb 25%, #f5f0eb 75%, #dc2834 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 7px 7px;
+}
+
+#bar {
+  width: min(520px, 76vw);
+  height: 22px;
+  border: 3px solid #140f1c;
+  background: #2e3250;
+  box-shadow: 0 0 0 3px #dc2834;
+}
+
+#bar-fill {
+  width: 0%;
+  height: 100%;
+  background: #eb3f47;
+  transition: width 0.2s ease-out;
+}
+
+#loading-text {
+  margin: 0;
+  font-weight: 700;
+}
+
+#loading .hint {
+  margin: 8px 24px 0;
+  max-width: 720px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 14px;
+}
+
+#error {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 80vw;
+  padding: 18px 22px;
+  background: #3a0d12;
+  border: 3px solid #dc2834;
+  font-weight: 600;
+  line-height: 1.4;
+  z-index: 3;
+}
+
+#error[hidden], #mobile-note[hidden], #fullscreen[hidden] { display: none; }
+
+#mobile-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 14px;
+  background: rgba(220, 40, 52, 0.9);
+  text-align: center;
+  font-weight: 600;
+  z-index: 2;
+}
+
+#fullscreen {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 40px;
+  height: 40px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 6px;
+  background: rgba(20, 15, 28, 0.6);
+  color: #ffffff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+  z-index: 2;
+}
+
+#fullscreen:hover { opacity: 1; }

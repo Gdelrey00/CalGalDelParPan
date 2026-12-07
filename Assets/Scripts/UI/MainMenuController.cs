@@ -18,6 +18,7 @@ public class MainMenuController : MonoBehaviour
     void Start()
     {
         Time.timeScale = 1f;
+        PlatformUI.HideQuitButtonsOnWeb(transform.root);
         Cursor.visible = true;
         int checkpoint = GameSettings.Checkpoint;
         if (continueButton != null) continueButton.gameObject.SetActive(checkpoint > 0);
