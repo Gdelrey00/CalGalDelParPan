@@ -42,7 +42,8 @@ public class GameManager : MonoBehaviour
     void Update()
     {
         // ESC to pause / unpause
-        if (Input.GetKeyDown(KeyCode.Escape))
+        // P also pauses: in a browser's fullscreen mode the first ESC press is taken by the browser
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))
         {
             if (State == GameState.Paused) Resume();
             else if (State == GameState.Playing || State == GameState.Transition) Pause();

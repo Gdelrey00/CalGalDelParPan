@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+    <title>{{{ PRODUCT_NAME }}} | San Vicente Survival Shooter</title>
+    <link rel="icon" type="image/png" href="TemplateData/favicon.png">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="game">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+
+      <div id="loading">
+        <div class="checker"></div>
+        <h1>{{{ PRODUCT_NAME }}}</h1>
+        <p class="subtitle">SAN VICENTE SURVIVAL SHOOTER</p>
+        <div id="bar"><div id="bar-fill"></div></div>
+        <p id="loading-text">Loading… 0%</p>
+        <div class="checker"></div>
+        <p class="hint">WASD / Arrows move · Mouse aims · Left click shoots · R reloads · ESC or P pauses · E revives your support</p>
+      </div>
+
+      <div id="error" hidden></div>
+      <div id="mobile-note" hidden>This game needs a keyboard and mouse. Please play on a desktop or laptop browser.</div>
+      <button id="fullscreen" title="Fullscreen (Esc exits)" aria-label="Fullscreen" hidden>&#x26F6;</button>
+    </div>
+
+    <script>
+      var canvas = document.getElementById("unity-canvas");
+      var loading = document.getElementById("loading");
+      var barFill = document.getElementById("bar-fill");
+      var loadingText = document.getElementById("loading-text");
+      var errorBox = document.getElementById("error");
+      var fullscreenButton = document.getElementById("fullscreen");
+      var gameStarted = false;
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.hidden = false;
+      }
+
+      // Unity's own warning / error banner, shown inside the page instead of alert() pop-ups.
+      function unityShowBanner(msg, type) {
+        if (type == "error") showError(msg);
+        else console.warn(msg);
+      }
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent))
+        document.getElementById("mobile-note").hidden = false;
+
+      // Keep the browser from scrolling, opening the context menu or dragging while playing.
+      canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      window.addEventListener("keydown", function (e) {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].indexOf(e.key) >= 0) e.preventDefault();
+      });
+      canvas.addEventListener("pointerdown", function () { canvas.focus(); });
+
+      // Ctrl is a fire key, and Ctrl+W / Ctrl+R close or reload the tab in most browsers (pages cannot
+      // block those shortcuts). Ask before leaving once the game is running, so progress isn't lost by accident.
+      window.addEventListener("beforeunload", function (e) {
+        if (!gameStarted) return;
+        e.preventDefault();
+        e.returnValue = "";
+      });
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        showBanner: unityShowBanner,
+        // Cap the render resolution on high-DPI screens to keep the frame rate up.
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+        // Save PlayerPrefs (high score, checkpoint, settings) to browser storage automatically.
+        autoSyncPersistentDataPath: true,
+      };
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onerror = function () {
+        showError("Could not load the game files (" + loaderUrl + "). Check that the Build folder was deployed.");
+      };
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var pct = Math.round(progress * 100);
+          barFill.style.width = pct + "%";
+          loadingText.textContent = progress < 0.9 ? "Loading… " + pct + "%" : "Starting…";
+        }).then(function (unityInstance) {
+          window.unityInstance = unityInstance;
+          gameStarted = true;
+          loading.hidden = true;
+          fullscreenButton.hidden = false;
+          // Request fullscreen directly inside the click (browsers only allow it during a user gesture).
+          var gameRoot = document.getElementById("game");
+          fullscreenButton.onclick = function () {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else if (gameRoot.requestFullscreen) gameRoot.requestFullscreen().catch(function () { unityInstance.SetFullscreen(1); });
+            else unityInstance.SetFullscreen(1);
+            canvas.focus();
+          };
+          canvas.focus();
+        }).catch(function (message) {
+          loading.hidden = true;
+          showError("The game failed to start: " + message);
+        });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
