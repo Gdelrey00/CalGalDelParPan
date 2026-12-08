@@ -304,11 +304,11 @@ public static class GameBuilder
         if (c)
         {
             var d = b.bossPkk;
-            d.bossName = "PKK BOSS"; d.visualHeight = 3f; d.maxHealth = 140; d.moveSpeed = 1.6f; d.preferredDistance = 4.5f;
+            d.bossName = "PKK BOSS"; d.visualHeight = 3f; d.maxHealth = 115; d.moveSpeed = 1.6f; d.preferredDistance = 4.5f;
             d.contactDamage = 2; d.contactRadius = 1.1f; d.scoreValue = 1000;
-            d.projectileScale = 1f; d.projectileFacesDirection = true; d.projectileSpeed = 6.5f; d.projectileDamage = 2; d.shotSound = Sfx.Fireball;
+            d.projectileScale = 1f; d.projectileFacesDirection = true; d.projectileSpeed = 6.0f; d.projectileDamage = 1; d.shotSound = Sfx.Fireball;
             d.patterns = new[] { BossPattern.AimedSpread, BossPattern.RadialRing, BossPattern.Charge, BossPattern.Burst };
-            d.attackCooldown = 1.3f; d.phaseThresholds = new[] { 0.6f, 0.3f }; d.summonCount = 3;
+            d.attackCooldown = 1.5f; d.phaseThresholds = new[] { 0.6f, 0.3f }; d.summonCount = 3;
         }
         b.bossPkk.sprite = Spr("Characters/boss_pkk.png");
         b.bossPkk.projectileSprite = Spr("Pixel/fireball.png");
@@ -319,11 +319,11 @@ public static class GameBuilder
         if (c)
         {
             var d = b.bossWard;
-            d.bossName = "WARD BOSS"; d.visualHeight = 3.1f; d.maxHealth = 200; d.moveSpeed = 1.8f; d.preferredDistance = 5f;
+            d.bossName = "WARD BOSS"; d.visualHeight = 3.1f; d.maxHealth = 165; d.moveSpeed = 1.8f; d.preferredDistance = 5f;
             d.contactDamage = 2; d.contactRadius = 1.1f; d.scoreValue = 1500;
-            d.projectileScale = 1.3f; d.projectileFacesDirection = false; d.projectileSpeed = 5.5f; d.projectileDamage = 1; d.shotSound = Sfx.EnemyShot;
+            d.projectileScale = 1.3f; d.projectileFacesDirection = false; d.projectileSpeed = 5.2f; d.projectileDamage = 1; d.shotSound = Sfx.EnemyShot;
             d.patterns = new[] { BossPattern.Spiral, BossPattern.Summon, BossPattern.AimedSpread, BossPattern.RadialRing };
-            d.attackCooldown = 1.2f; d.phaseThresholds = new[] { 0.6f, 0.3f }; d.summonCount = 2;
+            d.attackCooldown = 1.4f; d.phaseThresholds = new[] { 0.6f, 0.3f }; d.summonCount = 2;
             d.enrageTint = new Color(1f, 0.6f, 0.8f);
         }
         b.bossWard.sprite = Spr("Characters/boss_hospital.png");
@@ -335,11 +335,11 @@ public static class GameBuilder
         if (c)
         {
             var d = b.bossFinal;
-            d.bossName = "THE FINAL BOSS"; d.visualHeight = 3.6f; d.maxHealth = 320; d.moveSpeed = 2f; d.preferredDistance = 5f;
-            d.contactDamage = 3; d.contactRadius = 1.3f; d.scoreValue = 3000;
-            d.projectileScale = 1.4f; d.projectileFacesDirection = false; d.projectileSpeed = 6.2f; d.projectileDamage = 2; d.shotSound = Sfx.EnemyShot;
+            d.bossName = "THE FINAL BOSS"; d.visualHeight = 3.6f; d.maxHealth = 265; d.moveSpeed = 2f; d.preferredDistance = 5f;
+            d.contactDamage = 2; d.contactRadius = 1.3f; d.scoreValue = 3000;
+            d.projectileScale = 1.4f; d.projectileFacesDirection = false; d.projectileSpeed = 5.8f; d.projectileDamage = 2; d.shotSound = Sfx.EnemyShot;
             d.patterns = new[] { BossPattern.Spiral, BossPattern.AimedSpread, BossPattern.Charge, BossPattern.RadialRing, BossPattern.Summon, BossPattern.Burst };
-            d.attackCooldown = 1.0f; d.phaseThresholds = new[] { 0.66f, 0.33f }; d.summonCount = 3;
+            d.attackCooldown = 1.15f; d.phaseThresholds = new[] { 0.66f, 0.33f }; d.summonCount = 3;
             d.enrageTint = new Color(1f, 0.5f, 0.45f);
         }
         b.bossFinal.sprite = Spr("Characters/boss_final.png");
@@ -462,18 +462,18 @@ public static class GameBuilder
             case 3: Set(l, 0, "Track & Field", new[] { A }, null, 30, 1.0f, 0.5f, 12, 1.35f, 1.15f); break;
             case 4:
                 Set(l, 0, "", new[] { A }, null, 0, 4.5f, 3.5f, 5, 1.3f, 1.1f);
-                l.boss = b.bossPkk; l.bossAddsInterval = 4.5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.2f;
+                l.boss = b.bossPkk; l.bossAddsInterval = 5.5f; l.bossAddsMaxAlive = 4; l.pickupDropChance = 0.2f;
                 break;
             case 5: Set(l, 1, "The Parking Lot", new[] { A }, null, 30, 0.95f, 0.5f, 12, 1.5f, 1.15f); break;
             case 6:
                 Set(l, 1, "", new[] { A, B }, new[] { 0.6f, 0.4f }, 0, 4.5f, 3.5f, 5, 1.5f, 1.15f);
-                l.boss = b.bossWard; l.bossAddsInterval = 4.5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.2f;
+                l.boss = b.bossWard; l.bossAddsInterval = 5.5f; l.bossAddsMaxAlive = 4; l.pickupDropChance = 0.2f;
                 break;
             case 7: Set(l, 2, "The Beachfront", new[] { B }, null, 32, 0.9f, 0.45f, 13, 1.6f, 1.2f); break;
             case 8: Set(l, 2, "The Boardwalk", new[] { B }, null, 38, 0.8f, 0.4f, 15, 1.8f, 1.25f); break;
             case 9:
                 Set(l, 2, "", new[] { B }, null, 0, 4f, 3f, 6, 1.8f, 1.2f);
-                l.boss = b.bossFinal; l.bossAddsInterval = 4f; l.bossAddsMaxAlive = 6; l.pickupDropChance = 0.22f;
+                l.boss = b.bossFinal; l.bossAddsInterval = 5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.22f;
                 break;
         }
     }
