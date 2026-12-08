@@ -16,20 +16,20 @@ MonoBehaviour:
   sprite: {fileID: 21300000, guid: b2ebbb00c447ba04fb7ff7e8b4befc68, type: 3}
   visualHeight: 3.6
   enrageTint: {r: 1, g: 0.5, b: 0.45, a: 1}
-  maxHealth: 320
+  maxHealth: 265
   moveSpeed: 2
   preferredDistance: 5
-  contactDamage: 3
+  contactDamage: 2
   contactRadius: 1.3
   scoreValue: 3000
   projectileSprite: {fileID: 21300000, guid: 4f31d912ccc957c4eb77712871746073, type: 3}
   projectileScale: 1.4
   projectileFacesDirection: 0
-  projectileSpeed: 6.2
+  projectileSpeed: 5.8
   projectileDamage: 2
   shotSound: 11
   patterns: 020000000000000003000000010000000400000005000000i
-  attackCooldown: 1
+  attackCooldown: 1.15
   phaseThresholds:
   - 0.66
   - 0.33

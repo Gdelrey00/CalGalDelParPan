@@ -28,5 +28,5 @@ MonoBehaviour:
   difficultLevel: 0
   boss: {fileID: 11400000, guid: 0d6cde95c5acc9b488b3f5b3495ef23e, type: 2}
   bossHealthMultiplier: 1
-  bossAddsInterval: 4.5
-  bossAddsMaxAlive: 5
+  bossAddsInterval: 5.5
+  bossAddsMaxAlive: 4
