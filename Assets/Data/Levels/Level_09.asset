@@ -22,7 +22,7 @@ MonoBehaviour:
   spawnInterval: 0.8
   minSpawnInterval: 0.4
   maxAlive: 15
-  healthMultiplier: 1.8
+  healthMultiplier: 2.1
   speedMultiplier: 1.25
   pickupDropChance: 0.12
   difficultLevel: 1

@@ -39,7 +39,7 @@ MonoBehaviour:
   followMaxDistance: 2.4
   combatMaxDistance: 4
   teleportDistance: 14
-  attackDamage: 1
+  attackDamage: 10
   fireInterval: 0.5
   bossFireInterval: 0.8
   bulletSpeed: 15

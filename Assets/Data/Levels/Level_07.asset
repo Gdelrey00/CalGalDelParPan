@@ -25,11 +25,11 @@ MonoBehaviour:
   spawnInterval: 4.5
   minSpawnInterval: 3.5
   maxAlive: 5
-  healthMultiplier: 1.5
+  healthMultiplier: 1.65
   speedMultiplier: 1.15
   pickupDropChance: 0.2
   difficultLevel: 1
   boss: {fileID: 11400000, guid: 3b0846ec06f5b7c4aa7504fdfceac625, type: 2}
-  bossHealthMultiplier: 1
+  bossHealthMultiplier: 1.15
   bossAddsInterval: 5.5
   bossAddsMaxAlive: 4

@@ -52,7 +52,8 @@ public class CompanionData : ScriptableObject
     public float teleportDistance = 14f;
 
     [Header("Combat")]
-    public int attackDamage = 1;
+    [Tooltip("Damage per shot. The player's base attack is 10, so the companion matches one base player bullet.")]
+    public int attackDamage = 10;
     [Tooltip("Seconds between shots. The player fires every 0.16 s, so the companion's damage output stays well below the player's.")]
     public float fireInterval = 0.5f;
     [Tooltip("Slower fire against bosses so the player still does most of the work.")]

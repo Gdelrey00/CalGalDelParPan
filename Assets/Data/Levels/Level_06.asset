@@ -17,12 +17,15 @@ MonoBehaviour:
   mapIndex: 1
   enemyTypes:
   - {fileID: 11400000, guid: 81f1f2e68d493be4ab7028f65c56cc72, type: 2}
-  enemyWeights: []
+  - {fileID: 11400000, guid: 8fa3b1f006c60324caf76fe19ae7e69c, type: 2}
+  enemyWeights:
+  - 0.8
+  - 0.2
   killsRequired: 30
   spawnInterval: 0.95
   minSpawnInterval: 0.5
   maxAlive: 12
-  healthMultiplier: 1.5
+  healthMultiplier: 1.6
   speedMultiplier: 1.15
   pickupDropChance: 0.12
   difficultLevel: 0

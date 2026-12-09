@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Bullet
   speed: 18
   lifeTime: 1.2
-  damage: 1
+  damage: 10
   fromPlayer: 1
   radius: 0.1
   faceDirection: 1

@@ -4,17 +4,19 @@ using UnityEngine;
 // Attach this to the Player GameObject.
 // Aims at the mouse cursor and fires bullets from the FirePoint with Left-click or Ctrl.
 // Has a magazine with reloading (R, or automatically when empty) and timed power-ups.
+// bulletDamage and fireRate are base values; PlayerStats adds the upgrades (attack, fire rate,
+// critical hits, Berserker, Multishot, Piercing Shot) when each shot is fired.
 public class PlayerShooting : MonoBehaviour
 {
     public GameObject bulletPrefab;   // Assign the Bullet prefab in Inspector
     public Transform firePoint;       // Empty child object marking where bullets spawn
-    public float fireRate = 0.16f;    // Seconds between shots
+    public float fireRate = 0.16f;    // Seconds between shots (base, before Rapid Fire upgrades)
 
     [Header("Weapon")]
     public Transform aimPivot;        // rotates toward the mouse; holds the gun
     public SpriteRenderer gunRenderer;
     public GameObject muzzleFlash;
-    public int bulletDamage = 1;
+    public int bulletDamage = 10;     // base attack damage per bullet
     public float bulletSpeed = 18f;
     public int magazineSize = 12;
     public float reloadTime = 1.1f;
@@ -31,6 +33,7 @@ public class PlayerShooting : MonoBehaviour
     private float spreadUntil, spreadDuration = 1f;
     private Vector3 gunBasePos;
     private PlayerHealth health;
+    private PlayerStats stats;
     private Camera cam;
 
     public Vector2 AimDirection { get; private set; } = Vector2.right;
@@ -45,6 +48,7 @@ public class PlayerShooting : MonoBehaviour
     {
         ammo = magazineSize;
         health = GetComponent<PlayerHealth>();
+        stats = GetComponent<PlayerStats>();
         if (gunRenderer != null) gunBasePos = gunRenderer.transform.localPosition;
         if (muzzleFlash != null) muzzleFlash.SetActive(false);
     }
@@ -102,7 +106,8 @@ public class PlayerShooting : MonoBehaviour
                 return;
             }
             Shoot();
-            float rate = Time.time < rapidUntil ? fireRate * 0.5f : fireRate;
+            float interval = stats != null ? stats.FireInterval : fireRate;
+            float rate = Time.time < rapidUntil ? interval * 0.5f : interval;
             nextFireTime = Time.time + rate;
         }
     }
@@ -149,16 +154,25 @@ public class PlayerShooting : MonoBehaviour
         }
         direction.Normalize();
 
+        // Spread Shot power-up: 3 bullets 14 degrees apart. Multishot upgrade: one more bullet per stack,
+        // fanned out evenly around the aim direction (narrower fan when Spread Shot is not active).
         bool spread = Time.time < spreadUntil;
-        int count = spread ? 3 : 1;
+        int extra = stats != null ? stats.ExtraProjectiles : 0;
+        int count = (spread ? 3 : 1) + extra;
+        var db = UpgradeDatabase.I;
+        float step = spread ? spreadAngle : (db != null ? db.multishotAngle : 8f);
+        int pierce = stats != null ? stats.Pierce : 0;
         for (int i = 0; i < count; i++)
         {
-            float offset = spread ? (i - 1) * spreadAngle : 0f;
+            float offset = (i - (count - 1) * 0.5f) * step;
             float angle = offset + Random.Range(-inaccuracy, inaccuracy);
             Vector2 d = Quaternion.Euler(0, 0, angle) * direction;
             Bullet bulletScript = Bullet.Spawn(bulletPrefab, firePoint.position);
             bulletScript.fromPlayer = true;
-            bulletScript.damage = bulletDamage;
+            bool critical = false;
+            bulletScript.damage = stats != null ? stats.RollShotDamage(out critical) : bulletDamage;
+            bulletScript.critical = critical;
+            bulletScript.pierce = pierce;
             bulletScript.speed = bulletSpeed;
             bulletScript.SetDirection(d);
         }

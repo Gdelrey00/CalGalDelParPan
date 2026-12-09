@@ -116,9 +116,9 @@ public class CompanionController : MonoBehaviour, IDamageable
         if (Vector2.Distance(transform.position, playerT.position) > data.teleportDistance)
             WarpNearPlayer();
 
-        bool playerHurt = !player.IsDead && player.CurrentHealth < player.maxHealth;
-        bool needsHeal = playerHurt && player.CurrentHealth < player.maxHealth * data.healThresholdFraction;
-        bool critical = needsHeal && player.CurrentHealth <= player.maxHealth * data.criticalHealthFraction;
+        bool playerHurt = !player.IsDead && player.CurrentHealth < player.MaxHealth;
+        bool needsHeal = playerHurt && player.CurrentHealth < player.MaxHealth * data.healThresholdFraction;
+        bool critical = needsHeal && player.CurrentHealth <= player.MaxHealth * data.criticalHealthFraction;
         bool healReady = Time.time >= nextHealTime;
 
         if (state == State.Healing)
@@ -161,7 +161,7 @@ public class CompanionController : MonoBehaviour, IDamageable
         if (Playing && state == State.Follow)
         {
             bool healPending = !player.IsDead && Time.time >= nextHealTime &&
-                               player.CurrentHealth < player.maxHealth * data.healThresholdFraction;
+                               player.CurrentHealth < player.MaxHealth * data.healThresholdFraction;
             desired = healPending ? MoveToward(playerT.position, data.healRange * 0.7f, 1.15f) : FollowVelocity();
         }
 
@@ -310,7 +310,7 @@ public class CompanionController : MonoBehaviour, IDamageable
         }
         if (Time.time < healCastEnd) return;
 
-        int missing = player.maxHealth - player.CurrentHealth;
+        int missing = player.MaxHealth - player.CurrentHealth;
         int amount = Mathf.Min(data.healAmount, missing);
         if (amount > 0)
         {

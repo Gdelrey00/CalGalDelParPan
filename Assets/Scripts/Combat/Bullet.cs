@@ -6,6 +6,8 @@ using UnityEngine;
 // destroy dozens of objects per second, which matters on phones.
 // Moves in a straight line with a circle-cast each frame (no tunnelling through walls),
 // damages the first valid target it touches, and disappears on walls or after lifeTime.
+// Player bullets with Piercing Shot (pierce > 0) carry on through that many extra enemies,
+// never hitting the same enemy twice; walls still stop them.
 public class Bullet : MonoBehaviour
 {
     public float speed = 18f;
@@ -16,6 +18,8 @@ public class Bullet : MonoBehaviour
     public bool faceDirection = true;
     public float spinSpeed = 0f;
     public Color hitColor = new Color(1f, 0.85f, 0.3f);
+    [System.NonSerialized] public int pierce;       // extra enemies this bullet may pass through (Piercing Shot)
+    [System.NonSerialized] public bool critical;    // a critical hit (Precision): shows a CRIT! pop-up on impact
 
     Vector2 direction = Vector2.right;
     float age;
@@ -32,6 +36,8 @@ public class Bullet : MonoBehaviour
     Sprite baseSprite;
     Vector3 baseScale;
     GameObject sourcePrefab;
+    readonly HashSet<IDamageable> alreadyHit = new HashSet<IDamageable>();
+    static readonly RaycastHit2D[] castHits = new RaycastHit2D[16];
 
     static readonly Dictionary<GameObject, Stack<Bullet>> pools = new Dictionary<GameObject, Stack<Bullet>>();
 
@@ -73,6 +79,9 @@ public class Bullet : MonoBehaviour
         direction = Vector2.right;
         age = 0f;
         started = false;
+        pierce = 0;
+        critical = false;
+        alreadyHit.Clear();
     }
 
     // Return to the pool (or destroy if it wasn't spawned through the pool).
@@ -136,14 +145,66 @@ public class Bullet : MonoBehaviour
             activeMask &= ~Layers.WallMask;
             insideWall = Physics2D.OverlapCircle(transform.position, radius, Layers.WallMask) != null;
         }
-        RaycastHit2D hit = Physics2D.CircleCast(transform.position, radius, direction, step, activeMask);
-        if (hit.collider != null)
+        if (fromPlayer && (pierce > 0 || alreadyHit.Count > 0))
         {
-            OnHit(hit);
-            return;
+            if (PiercingStep(step, activeMask)) return;
+        }
+        else
+        {
+            RaycastHit2D hit = Physics2D.CircleCast(transform.position, radius, direction, step, activeMask);
+            if (hit.collider != null)
+            {
+                OnHit(hit);
+                return;
+            }
         }
         transform.position += (Vector3)(direction * step);
         if (spinSpeed != 0f) transform.Rotate(0, 0, spinSpeed * dt);
+    }
+
+    // Piercing bullets: look at everything along this frame's path, nearest first. Damages each new
+    // enemy once; stops at a wall or when it has no pierce left. Returns true if the bullet is gone.
+    bool PiercingStep(float step, int activeMask)
+    {
+        var filter = new ContactFilter2D();
+        filter.SetLayerMask(activeMask);
+        filter.useTriggers = Physics2D.queriesHitTriggers;
+        int n = Physics2D.CircleCast(transform.position, radius, direction, filter, castHits, step);
+        // nearest first
+        for (int i = 1; i < n; i++)
+        {
+            var h = castHits[i];
+            int j = i - 1;
+            while (j >= 0 && castHits[j].distance > h.distance) { castHits[j + 1] = castHits[j]; j--; }
+            castHits[j + 1] = h;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            var hit = castHits[i];
+            var target = hit.collider.GetComponentInParent<IDamageable>();
+            if (target == null)
+            {
+                OnHit(hit); // wall
+                return true;
+            }
+            if (alreadyHit.Contains(target)) continue;
+            alreadyHit.Add(target);
+            Damage(target, hit.point);
+            if (pierce <= 0)
+            {
+                Release();
+                return true;
+            }
+            pierce--;
+        }
+        return false;
+    }
+
+    void Damage(IDamageable target, Vector2 point)
+    {
+        target.TakeDamage(damage, direction);
+        FXManager.HitSpark(point, direction, hitColor);
+        if (critical) FXManager.Popup(point + Vector2.up * 0.5f, "CRIT!", new Color(1f, 0.85f, 0.25f), 2.6f, 0.5f);
     }
 
     void OnHit(RaycastHit2D hit)
@@ -151,8 +212,7 @@ public class Bullet : MonoBehaviour
         var target = hit.collider.GetComponentInParent<IDamageable>();
         if (target != null)
         {
-            target.TakeDamage(damage, direction);
-            FXManager.HitSpark(hit.point, direction, hitColor);
+            Damage(target, hit.point);
         }
         else
         {

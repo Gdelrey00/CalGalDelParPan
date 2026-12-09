@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public enum GameState { Transition, Playing, Paused, Cutscene, GameOver, Victory }
+// UpgradeSelect: the upgrade screen after a cleared level (game frozen, gameplay input and touch controls off).
+public enum GameState { Transition, Playing, Paused, Cutscene, GameOver, Victory, UpgradeSelect }
 
 // Attach this to an empty GameObject called "GameManager".
 // Singleton that owns the score, game state, pause menu (ESC), game over, victory,
@@ -103,6 +104,7 @@ public class GameManager : MonoBehaviour
         bool record = score > GameSettings.HighScore;
         if (record) GameSettings.HighScore = score;
         GameSettings.Checkpoint = 0;
+        UpgradeRunState.ClearCheckpoint();
         AudioManager.PlayMusic(AudioManager.Instance != null ? AudioManager.Instance.menuMusic : null);
         AudioManager.Play(Sfx.Victory, 1f, 0f);
         if (UIManager.Instance != null) UIManager.Instance.ShowVictory(score, GameSettings.HighScore, record);
@@ -121,11 +123,15 @@ public class GameManager : MonoBehaviour
     {
         Time.timeScale = 1f;
         if (pauseMenuPanel != null) pauseMenuPanel.SetActive(false);
-        if (UIManager.Instance != null) UIManager.Instance.CloseSettings();
+        if (UIManager.Instance != null)
+        {
+            UIManager.Instance.CloseSettings();
+            UIManager.Instance.CloseUpgrades();
+        }
         SetState(stateBeforePause == GameState.Paused ? GameState.Playing : stateBeforePause);
     }
 
-    // Restart button: a fresh run from Level 1.
+    // Restart button: a fresh run from Level 1 (upgrades reset).
     public void RestartGame()
     {
         GameSession.NewRun(0);
@@ -139,6 +145,7 @@ public class GameManager : MonoBehaviour
         GameSession.CarryScore = ScoreAtLevelStart;
         GameSession.SkipStory = true;
         GameSession.ReinforcementsUsed = GameSession.ReinforcementsAtLevelStart; // refund this level's reinforcement
+        UpgradeRunState.RestoreLevelStart(); // keep the upgrades owned when this level started
         Reload();
     }
 

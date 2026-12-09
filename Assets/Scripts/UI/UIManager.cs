@@ -41,6 +41,7 @@ public class UIManager : MonoBehaviour
     [Header("Panels")]
     public GameObject pausePanel;
     public GameObject settingsPanel;
+    public UpgradesPanelUI upgradesPanel;
     public GameObject gameOverPanel;
     public TMP_Text gameOverScore;
     public TMP_Text gameOverDetail;
@@ -254,6 +255,16 @@ public class UIManager : MonoBehaviour
     public void CloseSettings()
     {
         if (settingsPanel != null) settingsPanel.SetActive(false);
+    }
+
+    public void OpenUpgrades()
+    {
+        if (upgradesPanel != null) upgradesPanel.Open();
+    }
+
+    public void CloseUpgrades()
+    {
+        if (upgradesPanel != null) upgradesPanel.Close();
     }
 
     public void ShowGameOver(int score, int best, int level, bool record)

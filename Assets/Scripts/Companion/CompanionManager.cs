@@ -71,7 +71,7 @@ public class CompanionManager : MonoBehaviour
     {
         // 1. low health
         if (data.summonOnLowHealth && player.CurrentHealth > 0 &&
-            player.CurrentHealth <= player.maxHealth * data.lowHealthFraction)
+            player.CurrentHealth <= player.MaxHealth * data.lowHealthFraction)
             return "Your health is critical";
 
         // 2. surrounded

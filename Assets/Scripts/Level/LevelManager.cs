@@ -4,6 +4,7 @@ using UnityEngine;
 // Runs the ten levels in order across the three maps:
 // Levels 1-5 School (5 = mini boss), 6-7 Hospital (7 = boss), 8-10 Police Station (10 = main boss).
 // Shows each map's story scene when it is first reached, then a level banner, then the fight.
+// After every cleared level except the last, the UpgradeManager offers an upgrade.
 public class LevelManager : MonoBehaviour
 {
     public static LevelManager Instance;
@@ -53,13 +54,18 @@ public class LevelManager : MonoBehaviour
             kills = 0;
             bossDefeated = false;
             gm.ScoreAtLevelStart = gm.Score;
+            UpgradeRunState.SnapshotLevelStart(); // Retry Level restores the upgrades owned here
 
             MapRuntime map = maps[level.mapIndex];
             bool newMap = map != activeMap;
             if (newMap)
             {
                 ActivateMap(map);
-                if (IsFirstLevelOfMap(i) && i > GameSettings.Checkpoint) GameSettings.Checkpoint = i;
+                if (IsFirstLevelOfMap(i) && i > 0 && i >= GameSettings.Checkpoint)
+                {
+                    GameSettings.Checkpoint = i;
+                    UpgradeRunState.SaveCheckpoint(); // Continue resumes with these upgrades
+                }
             }
             ui.SetLevel(level.levelNumber, map.definition.displayName);
             ui.SetObjective(level.IsBossLevel ? "DEFEAT THE BOSS" : "DEFEAT 0 / " + level.killsRequired);
@@ -110,6 +116,8 @@ public class LevelManager : MonoBehaviour
                 ui.ShowBanner("LEVEL CLEAR!", "+" + bonus + " BONUS", levelClearDelay);
                 AudioManager.Play(Sfx.LevelClear, 0.9f, 0f);
                 yield return new WaitForSeconds(levelClearDelay);
+                if (UpgradeManager.Instance != null)
+                    yield return StartCoroutine(UpgradeManager.Instance.OfferUpgrades(level.levelNumber));
                 cameraController.SetFullView(false);
             }
         }

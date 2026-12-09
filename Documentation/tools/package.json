@@ -1,0 +1,9 @@
+{
+  "name": "calgaldelparpan-docs",
+  "private": true,
+  "description": "Prints Documentation/Game_Technical_Documentation.md to PDF (see build_pdf.py).",
+  "dependencies": {
+    "mermaid": "12.4.1",
+    "puppeteer-core": "26.0.0"
+  }
+}
