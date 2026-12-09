@@ -81,6 +81,7 @@ public static class GameSession
         SkipStory = false;
         ReinforcementsUsed = 0;
         ReinforcementsAtLevelStart = 0;
+        UpgradeRunState.Reset(); // a new game starts with no upgrades
     }
 }
 

@@ -16,7 +16,7 @@ MonoBehaviour:
   sprite: {fileID: 21300000, guid: 2e091ed433eb4f24c964b515b710f871, type: 3}
   visualHeight: 3.1
   enrageTint: {r: 1, g: 0.6, b: 0.8, a: 1}
-  maxHealth: 165
+  maxHealth: 1650
   moveSpeed: 1.8
   preferredDistance: 5
   contactDamage: 2

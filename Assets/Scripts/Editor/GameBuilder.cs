@@ -184,6 +184,11 @@ public static class GameBuilder
                     if (name.StartsWith("panel") || name.StartsWith("button")) ti.spriteBorder = new Vector4(5, 5, 5, 5);
                     else if (name.StartsWith("bar_")) ti.spriteBorder = new Vector4(2, 2, 2, 2);
                     break;
+                case "Upgrades":
+                    // 16x16 pixel icons drawn at 8x by Tools/AssetGen/generate_upgrade_icons.py
+                    ti.spritePixelsPerUnit = 100;
+                    ti.filterMode = FilterMode.Point;
+                    break;
             }
             ti.SaveAndReimport();
         }
@@ -239,6 +244,7 @@ public static class GameBuilder
         public PhysicsMaterial2D slippery;
         public CompanionData companion;
         public GameObject companionPrefab;
+        public UpgradeDatabase upgrades;
     }
 
     static T LoadOrCreate<T>(string path, bool overwrite, out bool created) where T : ScriptableObject
@@ -275,12 +281,14 @@ public static class GameBuilder
         }
 
         // ---- enemies (underlings lvl 1-7 / lvl 7-10 from the character reference)
+        // Combat scale: the player's base attack is 10 per bullet, so enemy and boss HP are 10x the
+        // number of base hits needed (this leaves room for +2 attack, x1.25 and x1.5 upgrade bonuses).
         b.underlingA = LoadOrCreate<EnemyData>(DataDir + "/Enemies/UnderlingA.asset", overwrite, out bool c);
         if (c)
         {
             var e = b.underlingA;
             e.displayName = "Underling"; e.visualHeight = 1.05f; e.colliderRadius = 0.38f;
-            e.maxHealth = 3; e.moveSpeed = 2.3f; e.contactDamage = 1; e.attackCooldown = 0.8f;
+            e.maxHealth = 30; e.moveSpeed = 2.3f; e.contactDamage = 1; e.attackCooldown = 0.8f;
             e.scoreValue = 10; e.knockbackResistance = 0f; e.weaveAmount = 0.3f; e.ability = EnemyAbility.None;
         }
         b.underlingA.sprite = Spr("Characters/underling_a.png");
@@ -291,7 +299,7 @@ public static class GameBuilder
         {
             var e = b.underlingB;
             e.displayName = "Elite Underling"; e.visualHeight = 1.15f; e.colliderRadius = 0.4f;
-            e.maxHealth = 5; e.moveSpeed = 2.6f; e.contactDamage = 2; e.attackCooldown = 0.9f;
+            e.maxHealth = 50; e.moveSpeed = 2.6f; e.contactDamage = 2; e.attackCooldown = 0.9f;
             e.scoreValue = 20; e.knockbackResistance = 0.35f; e.weaveAmount = 0.2f;
             e.ability = EnemyAbility.Lunge; e.attackRange = 4f; e.abilityCooldown = 3.2f;
             e.windUpTime = 0.5f; e.lungeSpeed = 10f; e.lungeDuration = 0.35f;
@@ -304,7 +312,7 @@ public static class GameBuilder
         if (c)
         {
             var d = b.bossPkk;
-            d.bossName = "PKK BOSS"; d.visualHeight = 3f; d.maxHealth = 115; d.moveSpeed = 1.6f; d.preferredDistance = 4.5f;
+            d.bossName = "PKK BOSS"; d.visualHeight = 3f; d.maxHealth = 1150; d.moveSpeed = 1.6f; d.preferredDistance = 4.5f;
             d.contactDamage = 2; d.contactRadius = 1.1f; d.scoreValue = 1000;
             d.projectileScale = 1f; d.projectileFacesDirection = true; d.projectileSpeed = 6.0f; d.projectileDamage = 1; d.shotSound = Sfx.Fireball;
             d.patterns = new[] { BossPattern.AimedSpread, BossPattern.RadialRing, BossPattern.Charge, BossPattern.Burst };
@@ -319,7 +327,7 @@ public static class GameBuilder
         if (c)
         {
             var d = b.bossWard;
-            d.bossName = "WARD BOSS"; d.visualHeight = 3.1f; d.maxHealth = 165; d.moveSpeed = 1.8f; d.preferredDistance = 5f;
+            d.bossName = "WARD BOSS"; d.visualHeight = 3.1f; d.maxHealth = 1650; d.moveSpeed = 1.8f; d.preferredDistance = 5f;
             d.contactDamage = 2; d.contactRadius = 1.1f; d.scoreValue = 1500;
             d.projectileScale = 1.3f; d.projectileFacesDirection = false; d.projectileSpeed = 5.2f; d.projectileDamage = 1; d.shotSound = Sfx.EnemyShot;
             d.patterns = new[] { BossPattern.Spiral, BossPattern.Summon, BossPattern.AimedSpread, BossPattern.RadialRing };
@@ -335,7 +343,7 @@ public static class GameBuilder
         if (c)
         {
             var d = b.bossFinal;
-            d.bossName = "THE FINAL BOSS"; d.visualHeight = 3.6f; d.maxHealth = 265; d.moveSpeed = 2f; d.preferredDistance = 5f;
+            d.bossName = "THE FINAL BOSS"; d.visualHeight = 3.6f; d.maxHealth = 2650; d.moveSpeed = 2f; d.preferredDistance = 5f;
             d.contactDamage = 2; d.contactRadius = 1.3f; d.scoreValue = 3000;
             d.projectileScale = 1.4f; d.projectileFacesDirection = false; d.projectileSpeed = 5.8f; d.projectileDamage = 2; d.shotSound = Sfx.EnemyShot;
             d.patterns = new[] { BossPattern.Spiral, BossPattern.AimedSpread, BossPattern.Charge, BossPattern.RadialRing, BossPattern.Summon, BossPattern.Burst };
@@ -422,6 +430,8 @@ public static class GameBuilder
         b.companion.portrait = Spr("Portraits/companion_face.png");
         EditorUtility.SetDirty(b.companion);
 
+        b.upgrades = CreateUpgrades(overwrite);
+
         // ---- asset registry
         b.gameAssets = LoadOrCreate<GameAssets>("Assets/Resources/GameAssets.asset", true, out c);
         var g = b.gameAssets;
@@ -445,6 +455,73 @@ public static class GameBuilder
         return b;
     }
 
+    // ---- upgrades: one UpgradeData asset per upgrade + the database (in Resources, read at runtime)
+    struct UpgradeDef
+    {
+        public UpgradeType type; public string name; public UpgradeRarity rarity; public float value; public int max; public string desc;
+        public UpgradeDef(UpgradeType t, string n, UpgradeRarity r, float v, int m, string d) { type = t; name = n; rarity = r; value = v; max = m; desc = d; }
+    }
+
+    // Values follow the design brief; stack limits were lowered where the game's small numbers would
+    // break (Vitality 3 instead of 5: +5 HP is +50% of the base 10 HP; Fortitude 1 instead of 3: enemies
+    // hit for 1-2 and every hit deals at least 1, so a second point of defense could never do anything).
+    static readonly UpgradeDef[] UpgradeDefs =
+    {
+        new UpgradeDef(UpgradeType.Vitality, "Vitality", UpgradeRarity.Common, 5, 3, "Increases maximum HP by {0} and restores {0} HP."),
+        new UpgradeDef(UpgradeType.Strength, "Strength", UpgradeRarity.Common, 2, 5, "Increases attack damage by {0}."),
+        new UpgradeDef(UpgradeType.Fortitude, "Fortitude", UpgradeRarity.Rare, 1, 1, "Increases defense by {0}. Every hit deals {0} less damage (never below 1)."),
+        new UpgradeDef(UpgradeType.Recovery, "Recovery", UpgradeRarity.Common, 5, 0, "Immediately restores {0} HP. Does not raise maximum HP."),
+        new UpgradeDef(UpgradeType.Agility, "Agility", UpgradeRarity.Common, 10, 3, "Move {0}% faster (of base speed)."),
+        new UpgradeDef(UpgradeType.RapidFire, "Rapid Fire", UpgradeRarity.Rare, 15, 4, "Fire {0}% faster (of base fire rate)."),
+        new UpgradeDef(UpgradeType.Precision, "Precision", UpgradeRarity.Common, 5, 5, "+{0}% critical hit chance. Critical hits deal x1.5 damage."),
+        new UpgradeDef(UpgradeType.Multishot, "Multishot", UpgradeRarity.Epic, 1, 2, "Fire {0} extra projectile per shot, in a small fan."),
+        new UpgradeDef(UpgradeType.PiercingShot, "Piercing Shot", UpgradeRarity.Rare, 1, 3, "Shots pass through {0} more enemy. Walls still stop them."),
+        new UpgradeDef(UpgradeType.Regeneration, "Regeneration", UpgradeRarity.Rare, 1, 1, "Restores {0} HP every 30 seconds of play."),
+        new UpgradeDef(UpgradeType.Berserker, "Berserker", UpgradeRarity.Epic, 25, 1, "+{0}% damage while your HP is below 30%."),
+        new UpgradeDef(UpgradeType.SecondChance, "Second Chance", UpgradeRarity.Legendary, 1, 1, "Survive one fatal hit with 1 HP. Once per run."),
+    };
+
+    static string IconName(UpgradeType t)
+    {
+        string n = t.ToString();
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < n.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(n[i])) sb.Append('_');
+            sb.Append(char.ToLowerInvariant(n[i]));
+        }
+        return "upgrade_" + sb;
+    }
+
+    static UpgradeDatabase CreateUpgrades(bool overwrite)
+    {
+        Directory.CreateDirectory(DataDir + "/Upgrades");
+        var list = new List<UpgradeData>();
+        foreach (var d in UpgradeDefs)
+        {
+            var u = LoadOrCreate<UpgradeData>(DataDir + "/Upgrades/" + d.type + ".asset", overwrite, out bool c);
+            u.type = d.type;
+            if (c)
+            {
+                u.displayName = d.name; u.rarity = d.rarity; u.value = d.value; u.maxStacks = d.max; u.description = d.desc;
+            }
+            u.icon = Spr("UI/Upgrades/" + IconName(d.type) + ".png");
+            EditorUtility.SetDirty(u);
+            list.Add(u);
+        }
+        var db = LoadOrCreate<UpgradeDatabase>("Assets/Resources/UpgradeDatabase.asset", overwrite, out bool created);
+        if (created)
+        {
+            var fresh = ScriptableObject.CreateInstance<UpgradeDatabase>(); // class defaults (60/25/12/3, x1.5 crit...)
+            EditorUtility.CopySerialized(fresh, db);
+            db.name = "UpgradeDatabase";
+            Object.DestroyImmediate(fresh);
+        }
+        db.upgrades = list.ToArray();
+        EditorUtility.SetDirty(db);
+        return db;
+    }
+
     static void ConfigureLevel(LevelData l, int i, Built b)
     {
         var A = b.underlingA;
@@ -460,20 +537,22 @@ public static class GameBuilder
             case 1: Set(l, 0, "Church Grounds", new[] { A }, null, 18, 1.3f, 0.7f, 8, 1f, 1.05f); break;
             case 2: Set(l, 0, "The Plaza", new[] { A }, null, 24, 1.1f, 0.6f, 10, 1.2f, 1.1f); break;
             case 3: Set(l, 0, "Track & Field", new[] { A }, null, 30, 1.0f, 0.5f, 12, 1.35f, 1.15f); break;
+            // From Level 5 on the player has upgrades, so enemy HP and boss HP rise a little more per level
+            // (and Elite Underlings join the Hospital waves). Scaling follows the level, never the picks.
             case 4:
                 Set(l, 0, "", new[] { A }, null, 0, 4.5f, 3.5f, 5, 1.3f, 1.1f);
-                l.boss = b.bossPkk; l.bossAddsInterval = 5.5f; l.bossAddsMaxAlive = 4; l.pickupDropChance = 0.2f;
+                l.boss = b.bossPkk; l.bossHealthMultiplier = 1.1f; l.bossAddsInterval = 5.5f; l.bossAddsMaxAlive = 4; l.pickupDropChance = 0.2f;
                 break;
-            case 5: Set(l, 1, "The Parking Lot", new[] { A }, null, 30, 0.95f, 0.5f, 12, 1.5f, 1.15f); break;
+            case 5: Set(l, 1, "The Parking Lot", new[] { A, B }, new[] { 0.8f, 0.2f }, 30, 0.95f, 0.5f, 12, 1.6f, 1.15f); break;
             case 6:
-                Set(l, 1, "", new[] { A, B }, new[] { 0.6f, 0.4f }, 0, 4.5f, 3.5f, 5, 1.5f, 1.15f);
-                l.boss = b.bossWard; l.bossAddsInterval = 5.5f; l.bossAddsMaxAlive = 4; l.pickupDropChance = 0.2f;
+                Set(l, 1, "", new[] { A, B }, new[] { 0.6f, 0.4f }, 0, 4.5f, 3.5f, 5, 1.65f, 1.15f);
+                l.boss = b.bossWard; l.bossHealthMultiplier = 1.15f; l.bossAddsInterval = 5.5f; l.bossAddsMaxAlive = 4; l.pickupDropChance = 0.2f;
                 break;
-            case 7: Set(l, 2, "The Beachfront", new[] { B }, null, 32, 0.9f, 0.45f, 13, 1.6f, 1.2f); break;
-            case 8: Set(l, 2, "The Boardwalk", new[] { B }, null, 38, 0.8f, 0.4f, 15, 1.8f, 1.25f); break;
+            case 7: Set(l, 2, "The Beachfront", new[] { B }, null, 32, 0.9f, 0.45f, 13, 1.8f, 1.2f); break;
+            case 8: Set(l, 2, "The Boardwalk", new[] { B }, null, 38, 0.8f, 0.4f, 15, 2.1f, 1.25f); break;
             case 9:
-                Set(l, 2, "", new[] { B }, null, 0, 4f, 3f, 6, 1.8f, 1.2f);
-                l.boss = b.bossFinal; l.bossAddsInterval = 5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.22f;
+                Set(l, 2, "", new[] { B }, null, 0, 4f, 3f, 6, 2.0f, 1.2f);
+                l.boss = b.bossFinal; l.bossHealthMultiplier = 1.2f; l.bossAddsInterval = 5f; l.bossAddsMaxAlive = 5; l.pickupDropChance = 0.22f;
                 break;
         }
     }
@@ -533,7 +612,7 @@ public static class GameBuilder
         // player bullet (keeps the original Bullet.prefab asset)
         var bullet = new GameObject("Bullet");
         var bs = bullet.AddComponent<Bullet>();
-        bs.fromPlayer = true; bs.speed = 18f; bs.lifeTime = 1.2f; bs.damage = 1; bs.radius = 0.1f;
+        bs.fromPlayer = true; bs.speed = 18f; bs.lifeTime = 1.2f; bs.damage = 10; bs.radius = 0.1f;
         bs.hitColor = new Color(1f, 0.85f, 0.3f);
         SpriteChild(bullet.transform, "Sprite", Spr("Pixel/bullet.png"), new Vector3(-0.15f, 0, 0), 2000);
         b.gameAssets.playerBulletPrefab = SavePrefab(bullet, PrefabDir + "/Bullet.prefab");
@@ -1053,7 +1132,8 @@ public static class GameBuilder
             "<color=#FFD84A>R</color>   Reload\n" +
             "<color=#FFD84A>ESC / P</color>   Pause\n\n" +
             "Survive 10 levels across the school, the hospital and the police station. " +
-            "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you.",
+            "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you. " +
+            "After each level, pick one of three upgrades.",
             32, Color.white, TextAlignmentOptions.TopLeft, true, FontStyles.Normal);
         controls.textWrappingMode = TextWrappingModes.Normal;
         Place(controls.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(70, -140), new Vector2(620, 520));
@@ -1066,7 +1146,8 @@ public static class GameBuilder
             "<color=#FFD84A>II BUTTON</color>   Pause\n" +
             "<color=#FFD84A>HOLD REVIVE</color>   Revive your support\n\n" +
             "Play in landscape. Survive 10 levels across the school, the hospital and the police station. " +
-            "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you.";
+            "Clear each level's quota, beat the bosses on Levels 5, 7 and 10, and don't let them touch you. " +
+            "After each level, tap one of three upgrades.";
         string[] pick = { "pickup_heal", "pickup_rapid", "pickup_spread", "pickup_shield" };
         string[] pickText = { "HEAL  +3 HP", "RAPID FIRE", "SPREAD SHOT", "SHIELD" };
         for (int i = 0; i < 4; i++)
@@ -1147,8 +1228,10 @@ public static class GameBuilder
         ps.aimPivot = aimPivot;
         ps.gunRenderer = gun.GetComponent<SpriteRenderer>();
         ps.muzzleFlash = flash;
+        ps.bulletDamage = 10;
         var ph = player.AddComponent<PlayerHealth>();
         ph.shieldVisual = shield;
+        player.AddComponent<PlayerStats>();
         camCtl.target = player.transform;
 
         // ---- systems
@@ -1171,6 +1254,9 @@ public static class GameBuilder
         cm.data = b.companion;
         cm.companionPrefab = b.companionPrefab;
         cm.player = ph;
+        var um = new GameObject("UpgradeManager").AddComponent<UpgradeManager>();
+        um.database = b.upgrades;
+        um.player = ph;
 
         // ---- UI
         var canvas = MakeCanvas();
@@ -1180,6 +1266,7 @@ public static class GameBuilder
         cm.hud = BuildCompanionHud(c.Find("HUD"), c);
         BuildTouchControls(c);
         lm.story = BuildStory(c);
+        um.selectionUI = BuildUpgradeScreen(c);
         BuildPause(c, ui, gm);
         BuildEndPanels(c, ui, gm);
         var cross = Img("Crosshair", c, Spr("Pixel/crosshair.png"), Color.white);
@@ -1277,6 +1364,8 @@ public static class GameBuilder
         var ot = Txt("Objective", lg.transform, "DEFEAT 0 / 12", 28, Color.white, TextAlignmentOptions.BottomLeft);
         Place(ot.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(74, 18), new Vector2(380, 38));
         ui.objectiveText = ot;
+
+        BuildUpgradeHud(hud);
 
         // score (top-right)
         var sg = Img("ScoreGroup", hud, panelSprite, Color.white, true, 0.18f);
@@ -1498,6 +1587,7 @@ public static class GameBuilder
         tc.hudPlacements.Add(H("HUD/LevelGroup", TL, TL, new Vector2(36, -24), 0.8f));
         tc.hudPlacements.Add(H("HUD/HealthGroup", TL, TL, new Vector2(36, -196), 0.8f));
         tc.hudPlacements.Add(H("HUD/CompanionHUD/CompanionPanel", TL, TL, new Vector2(36, -300), 0.8f));
+        tc.hudPlacements.Add(H("HUD/UpgradeStats", TL, TL, new Vector2(36, -404), 0.8f));
         tc.hudPlacements.Add(H("HUD/ScoreGroup", TR, TR, new Vector2(-36, -24), 0.8f));
         tc.hudPlacements.Add(H("HUD/AmmoGroup", TR, TR, new Vector2(-36, -160), 0.8f));
         tc.hudPlacements.Add(H("HUD/ReloadHint", TR, TR, Vector2.zero, 1f, true));
@@ -1576,13 +1666,14 @@ public static class GameBuilder
     static void BuildPause(Transform c, UIManager ui, GameManager gm)
     {
         var root = Dim("PauseMenu", c, new Color(0.02f, 0.02f, 0.06f, 0.7f));
-        var box = Box(root, new Vector2(620, 700));
+        var box = Box(root, new Vector2(620, 790));
         var title = Txt("Title", box, "PAUSED", 80, Gold);
         Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -36), new Vector2(560, 100));
         var col = UI("Buttons", box);
-        Place(col, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -170), new Vector2(440, 420));
+        Place(col, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -170), new Vector2(440, 510));
         Column(col, 20);
         Btn("ResumeButton", col, "RESUME", gm.Resume, new Vector2(420, 84), 40);
+        Btn("UpgradesButton", col, "UPGRADES", ui.OpenUpgrades, new Vector2(420, 76), 34, true);
         Btn("SettingsButton", col, "SETTINGS", ui.OpenSettings, new Vector2(420, 76), 34, true);
         Btn("MainMenuButton", col, "MAIN MENU", gm.LoadMainMenu, new Vector2(420, 76), 34, true);
         Btn("QuitButton", col, "QUIT", gm.QuitGame, new Vector2(420, 76), 34, true);
@@ -1594,6 +1685,7 @@ public static class GameBuilder
         root.gameObject.SetActive(false);
         ui.pausePanel = root.gameObject;
         ui.settingsPanel = MakeSettings(c).gameObject;
+        ui.upgradesPanel = BuildUpgradesPanel(c, ui);
     }
 
     static void BuildEndPanels(Transform c, UIManager ui, GameManager gm)
@@ -1638,5 +1730,214 @@ public static class GameBuilder
         Btn("MainMenuButton", vcol, "MAIN MENU", gm.LoadMainMenu, new Vector2(440, 76), 34, true);
         vic.gameObject.SetActive(false);
         ui.victoryPanel = vic.gameObject;
+    }
+
+    // ================================================================== upgrade system UI
+    static Sprite UpgradeIcon(UpgradeType t) => Spr("UI/Upgrades/" + IconName(t) + ".png");
+
+    // "LEVEL X COMPLETE!" screen with three upgrade cards (hidden until a level is cleared).
+    static UpgradeSelectionUI BuildUpgradeScreen(Transform c)
+    {
+        var host = Stretch(UI("UpgradeScreen", c));
+        var sel = host.gameObject.AddComponent<UpgradeSelectionUI>();
+        var root = Dim("Panel", host, new Color(0.02f, 0.02f, 0.07f, 0.82f));
+        sel.root = root.gameObject;
+        sel.rootGroup = root.gameObject.AddComponent<CanvasGroup>();
+
+        var top = Checker("CheckerTop", root, 18);
+        Place(top.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(900, 18));
+        var title = Txt("Title", root, "LEVEL 1 COMPLETE!", 92, Gold);
+        Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -64), new Vector2(1600, 110));
+        sel.title = title;
+        var sub = Txt("Subtitle", root, "CHOOSE ONE UPGRADE", 38, Color.white);
+        Place(sub.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -176), new Vector2(1600, 50));
+        sel.subtitle = sub;
+
+        var row = UI("Cards", root);
+        Place(row, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -70), new Vector2(1420, 640));
+        sel.cardRow = row;
+        sel.cardWidth = 440f;
+        sel.cardSpacing = 50f;
+        sel.cards = new UpgradeCardUI[3];
+        for (int i = 0; i < 3; i++) sel.cards[i] = BuildUpgradeCard(row, i);
+
+        var empty = UI("Empty", root);
+        Place(empty, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(1000, 260));
+        var et = Txt("Text", empty, "You already have every upgrade you can take.", 34, Color.white, TextAlignmentOptions.Top, false, FontStyles.Normal);
+        Place(et.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(1000, 60));
+        var cont = Btn("ContinueButton", empty, "CONTINUE", null, new Vector2(420, 84), 40);
+        Place((RectTransform)cont.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(420, 84));
+        sel.emptyGroup = empty.gameObject;
+        sel.continueButton = cont;
+        empty.gameObject.SetActive(false);
+
+        var hint = Txt("Hint", root, "", 26, new Color(1, 1, 1, 0.6f), TextAlignmentOptions.Bottom, false);
+        Place(hint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 30), new Vector2(1400, 34));
+        var hintText = hint.gameObject.AddComponent<InputHintText>();
+        hintText.desktopText = "CLICK A CARD OR PRESS 1, 2 OR 3";
+        hintText.touchText = "TAP A CARD TO CHOOSE";
+        sel.hint = hint;
+
+        root.gameObject.SetActive(false);
+        return sel;
+    }
+
+    static UpgradeCardUI BuildUpgradeCard(RectTransform row, int index)
+    {
+        const float W = 440f, H = 640f;
+        var cardRt = UI("Card" + (index + 1), row);
+        Place(cardRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(W, H));
+        var hit = cardRt.gameObject.AddComponent<Image>();
+        hit.color = new Color(0, 0, 0, 0); // invisible click / tap area covering the whole card
+        hit.raycastTarget = true;
+        var btn = cardRt.gameObject.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.targetGraphic = hit;
+        var nav = btn.navigation;
+        nav.mode = Navigation.Mode.None;
+        btn.navigation = nav;
+        var card = cardRt.gameObject.AddComponent<UpgradeCardUI>();
+        card.button = btn;
+        card.group = cardRt.gameObject.AddComponent<CanvasGroup>();
+
+        var content = UI("Content", cardRt);
+        Place(content, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(W, H));
+        card.content = content;
+
+        var grey = new Color(0.62f, 0.64f, 0.68f);
+        card.glow = Img("Glow", content, null, new Color(grey.r, grey.g, grey.b, 0f));
+        Stretch(card.glow.rectTransform, -14, -14, -14, -14);
+        card.frame = Img("Frame", content, null, grey);
+        Stretch(card.frame.rectTransform);
+        var body = Img("Body", content, null, new Color(0.085f, 0.085f, 0.13f));
+        Stretch(body.rectTransform, 6, 6, 6, 6);
+
+        card.ribbon = Img("Ribbon", content, null, grey);
+        Place(card.ribbon.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -6), new Vector2(W - 12, 50));
+        card.rarityText = Txt("Rarity", card.ribbon.transform, "COMMON", 28, Ink, TextAlignmentOptions.Center, false);
+        Stretch(card.rarityText.rectTransform, 0, 0, 0, 2);
+
+        var iconBg = Img("IconBg", content, Spr("Pixel/circle.png"), new Color(1f, 1f, 1f, 0.04f));
+        Place(iconBg.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -74), new Vector2(190, 190));
+        card.icon = Img("Icon", content, UpgradeIcon(UpgradeType.Vitality), Color.white);
+        card.icon.preserveAspect = true;
+        Place(card.icon.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -86), new Vector2(166, 166));
+
+        card.nameText = Txt("Name", content, "VITALITY", 46, Color.white);
+        Place(card.nameText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -278), new Vector2(W - 30, 56));
+        card.nameText.enableAutoSizing = true; card.nameText.fontSizeMin = 30; card.nameText.fontSizeMax = 46;
+        card.statText = Txt("Stat", content, "", 30, new Color(0.72f, 0.74f, 0.8f), TextAlignmentOptions.Center, false);
+        Place(card.statText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -340), new Vector2(W - 40, 42));
+        card.statText.enableAutoSizing = true; card.statText.fontSizeMin = 20; card.statText.fontSizeMax = 30;
+        card.descriptionText = Txt("Description", content, "", 26, new Color(1f, 1f, 1f, 0.88f), TextAlignmentOptions.Top, false, FontStyles.Normal);
+        card.descriptionText.textWrappingMode = TextWrappingModes.Normal;
+        Place(card.descriptionText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -396), new Vector2(W - 56, 110));
+        card.stacksText = Txt("Stacks", content, "", 24, new Color(1f, 1f, 1f, 0.55f), TextAlignmentOptions.Center, false);
+        Place(card.stacksText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(W - 30, 32));
+
+        card.selectButton = Img("SelectButton", content, buttonSprite, Color.white, true, 0.22f);
+        Place(card.selectButton.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(320, 72));
+        card.selectLabel = Txt("Label", card.selectButton.transform, "SELECT", 34, Color.white);
+        Stretch(card.selectLabel.rectTransform, 6, 6, 4, 8);
+        var keyHint = card.selectLabel.gameObject.AddComponent<InputHintText>();
+        keyHint.desktopText = "SELECT  [" + (index + 1) + "]";
+        keyHint.touchText = "SELECT";
+        return card;
+    }
+
+    // HUD panel under the level panel: ATK / DEF / CRIT and the icons of the upgrades owned.
+    static void BuildUpgradeHud(RectTransform hud)
+    {
+        var g = Img("UpgradeStats", hud, panelSprite, Color.white, true, 0.18f);
+        Place(g.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(36, -200), new Vector2(390, 150));
+        var uh = g.gameObject.AddComponent<UpgradeHUD>();
+        uh.statsText = Txt("Stats", g.transform, "ATK 10   DEF 0   CRIT 0%", 25, Color.white, TextAlignmentOptions.TopLeft);
+        Place(uh.statsText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(22, -12), new Vector2(350, 34));
+
+        var grid = UI("Icons", g.transform);
+        Place(grid, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -52), new Vector2(350, 88));
+        var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
+        gl.cellSize = new Vector2(40, 40);
+        gl.spacing = new Vector2(8, 6);
+        gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        gl.constraintCount = 7;
+        gl.childAlignment = TextAnchor.UpperLeft;
+
+        int count = System.Enum.GetValues(typeof(UpgradeType)).Length;
+        uh.icons = new Image[count];
+        uh.stackTexts = new TMP_Text[count];
+        uh.timerFills = new Image[count];
+        for (int i = 0; i < count; i++)
+        {
+            var t = (UpgradeType)i;
+            var icon = Img(t.ToString(), grid, UpgradeIcon(t), Color.white);
+            icon.preserveAspect = true;
+            var st = Txt("Stacks", icon.transform, "", 18, Color.white, TextAlignmentOptions.BottomRight);
+            Place(st.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(4, -4), new Vector2(40, 22));
+            uh.icons[i] = icon;
+            uh.stackTexts[i] = st;
+            if (t == UpgradeType.Regeneration)
+            {
+                var bg = Img("TimerBg", icon.transform, barBgSprite, Color.white, true, 0.1f);
+                Place(bg.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0, -1), new Vector2(40, 7));
+                var fill = Filled("Timer", bg.transform, new Color(0.45f, 1f, 0.55f));
+                Stretch(fill.rectTransform, 1, 1, 1, 1);
+                fill.fillAmount = 0f;
+                uh.timerFills[i] = fill;
+            }
+            icon.gameObject.SetActive(false);
+        }
+        uh.emptyText = Txt("Empty", g.transform, "NO UPGRADES YET", 20, new Color(1, 1, 1, 0.45f), TextAlignmentOptions.TopLeft, false);
+        Place(uh.emptyText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -62), new Vector2(340, 30));
+    }
+
+    // Pause menu > UPGRADES: current attributes and every upgrade taken this run.
+    static UpgradesPanelUI BuildUpgradesPanel(Transform c, UIManager ui)
+    {
+        var root = Dim("UpgradesMenu", c, new Color(0.02f, 0.02f, 0.06f, 0.75f));
+        var panel = root.gameObject.AddComponent<UpgradesPanelUI>();
+        panel.root = root.gameObject;
+        var box = Box(root, new Vector2(1460, 940));
+        panel.box = box;
+        var title = Txt("Title", box, "UPGRADES", 72, Gold);
+        Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(1200, 90));
+
+        var sl = Txt("StatsLabel", box, "CURRENT STATS", 30, Color.white, TextAlignmentOptions.TopLeft);
+        Place(sl.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -136), new Vector2(480, 40));
+        panel.statsText = Txt("Stats", box, "", 28, Color.white, TextAlignmentOptions.TopLeft, false, FontStyles.Normal);
+        panel.statsText.lineSpacing = 18f;
+        Place(panel.statsText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -190), new Vector2(500, 560));
+
+        var ll = Txt("ListLabel", box, "UPGRADES TAKEN", 30, Color.white, TextAlignmentOptions.TopLeft);
+        Place(ll.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(620, -136), new Vector2(760, 40));
+        int count = System.Enum.GetValues(typeof(UpgradeType)).Length;
+        panel.rows = new GameObject[count];
+        panel.rowIcons = new Image[count];
+        panel.rowNames = new TMP_Text[count];
+        panel.rowEffects = new TMP_Text[count];
+        for (int i = 0; i < count; i++)
+        {
+            var r = UI("Row" + (i + 1), box);
+            Place(r, new Vector2(0, 1), new Vector2(0, 1), new Vector2(620, -186 - i * 56), new Vector2(780, 52));
+            var icon = Img("Icon", r, null, Color.white);
+            icon.preserveAspect = true;
+            Place(icon.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(46, 46));
+            var n = Txt("Name", r, "", 26, Color.white, TextAlignmentOptions.TopLeft);
+            Place(n.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, 0), new Vector2(720, 30));
+            var e = Txt("Effect", r, "", 20, new Color(1f, 1f, 1f, 0.75f), TextAlignmentOptions.TopLeft, false, FontStyles.Normal);
+            Place(e.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -28), new Vector2(720, 26));
+            panel.rows[i] = r.gameObject;
+            panel.rowIcons[i] = icon;
+            panel.rowNames[i] = n;
+            panel.rowEffects[i] = e;
+            r.gameObject.SetActive(false);
+        }
+        panel.emptyText = Txt("Empty", box, "No upgrades yet. Clear a level to choose one.", 26, new Color(1, 1, 1, 0.6f), TextAlignmentOptions.TopLeft, false, FontStyles.Normal);
+        Place(panel.emptyText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(620, -190), new Vector2(760, 40));
+
+        var back = Btn("BackButton", box, "BACK", ui.CloseUpgrades, new Vector2(360, 80));
+        Place((RectTransform)back.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 34), new Vector2(360, 80));
+        root.gameObject.SetActive(false);
+        return panel;
     }
 }

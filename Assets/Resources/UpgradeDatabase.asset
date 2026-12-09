@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2936d6decdcf5604abd1d40c02294ea6, type: 3}
+  m_Name: UpgradeDatabase
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeDatabase
+  upgrades:
+  - {fileID: 11400000, guid: d37556fd057273f4ca64edaa0761b70b, type: 2}
+  - {fileID: 11400000, guid: 975230db65c9f254d9553bc3f9e808eb, type: 2}
+  - {fileID: 11400000, guid: c70ea125353183240ab433f8834ca922, type: 2}
+  - {fileID: 11400000, guid: d03e60038e2428248928d484d51e0e1f, type: 2}
+  - {fileID: 11400000, guid: bdeee541aab27e74f8a84bca70097030, type: 2}
+  - {fileID: 11400000, guid: c0e412a7f65e956408507902b2dc7505, type: 2}
+  - {fileID: 11400000, guid: f8d1cbead1c3f1e4a917b6410bba34c0, type: 2}
+  - {fileID: 11400000, guid: 9db7c7575bf1ecc44b2b364cb09127a7, type: 2}
+  - {fileID: 11400000, guid: 01d4fb0845855914494f2e99f08f9664, type: 2}
+  - {fileID: 11400000, guid: b2e08bf970f27db4b9dc777cda96ea9d, type: 2}
+  - {fileID: 11400000, guid: aa86da67f7b5efa41bb136bb587033ff, type: 2}
+  - {fileID: 11400000, guid: 794bce256722c65439b7ebdfe79f663a, type: 2}
+  rarityWeights:
+  - 60
+  - 25
+  - 12
+  - 3
+  rarityColors:
+  - {r: 0.62, g: 0.64, b: 0.68, a: 1}
+  - {r: 0.27, g: 0.55, b: 1, a: 1}
+  - {r: 0.68, g: 0.36, b: 0.95, a: 1}
+  - {r: 1, g: 0.8, b: 0.2, a: 1}
+  choicesPerLevel: 3
+  inputDelay: 0.6
+  baseCritChance: 0
+  critMultiplier: 1.5
+  multishotAngle: 8
+  berserkThreshold: 0.3
+  regenInterval: 30
+  secondChanceInvulnerability: 1.5

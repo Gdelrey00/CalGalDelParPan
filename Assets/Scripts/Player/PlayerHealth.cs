@@ -3,6 +3,8 @@ using UnityEngine;
 
 // Attach this to the Player GameObject.
 // Tracks HP, brief invulnerability after each hit, the Shield power-up, and death.
+// maxHealth is the base value; MaxHealth adds Vitality upgrades (see PlayerStats). Damage taken
+// is reduced by Defense (Fortitude) and Second Chance can save the player from one fatal hit.
 public class PlayerHealth : MonoBehaviour, IDamageable
 {
     public int maxHealth = 10;
@@ -16,23 +18,32 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     private float shieldUntil, shieldDuration = 1f;
     private CharacterAnimator anim;
     private PlayerController controller;
+    private PlayerStats stats;
 
     public int CurrentHealth => currentHealth;
+    // Maximum HP including upgrades.
+    public int MaxHealth => stats != null ? stats.MaxHealth : maxHealth;
     public bool IsDead { get; private set; }
     public float ShieldRemaining => Mathf.Clamp01((shieldUntil - Time.time) / shieldDuration);
 
     void Awake()
     {
-        currentHealth = maxHealth;
         anim = GetComponent<CharacterAnimator>();
         controller = GetComponent<PlayerController>();
+        stats = GetComponent<PlayerStats>();
+        currentHealth = MaxHealth;
         if (shieldVisual != null) shieldVisual.SetActive(false);
     }
 
     void Start()
     {
+        RefreshUI();
+    }
+
+    public void RefreshUI()
+    {
         if (GameManager.Instance != null)
-            GameManager.Instance.UpdateHealthUI(currentHealth, maxHealth);
+            GameManager.Instance.UpdateHealthUI(currentHealth, MaxHealth);
     }
 
     void Update()
@@ -70,18 +81,36 @@ public class PlayerHealth : MonoBehaviour, IDamageable
             return;
         }
 
+        if (stats != null) amount = stats.DamageAfterDefense(amount);
+        if (amount <= 0) return;
+
+        // Second Chance: a hit that would kill leaves the player on 1 HP instead (once per run)
+        bool saved = currentHealth - amount <= 0 && UpgradeRunState.SecondChanceReady;
+        if (saved)
+        {
+            amount = currentHealth - 1;
+            UpgradeRunState.ConsumeSecondChance();
+        }
+
         currentHealth = Mathf.Max(0, currentHealth - amount);
         invulnerableUntil = Time.time + invulnerableTime;
+        if (saved)
+        {
+            var db = UpgradeDatabase.I;
+            invulnerableUntil = Time.time + (db != null ? db.secondChanceInvulnerability : 1.5f);
+            FXManager.Burst(transform.position, new Color(1f, 0.85f, 0.3f), 22, 6f, 0.14f, 0.6f);
+            FXManager.Popup((Vector2)transform.position + Vector2.up * 1.1f, "SECOND CHANCE!", new Color(1f, 0.85f, 0.3f), 4.4f, 1.4f);
+            AudioManager.Play(Sfx.Revive, 0.9f, 0f);
+        }
         if (anim != null) anim.Hurt();
         if (controller != null && hitDirection.sqrMagnitude > 0.001f) controller.ApplyKnockback(hitDirection.normalized * knockbackForce);
         CameraController.Shake(0.22f, 0.25f);
         FXManager.Burst(transform.position, new Color(1f, 0.3f, 0.3f), 10, 4f, 0.12f, 0.4f);
-        FXManager.DamageNumber((Vector2)transform.position + Vector2.up * 0.6f, amount, new Color(1f, 0.35f, 0.35f));
+        if (amount > 0) FXManager.DamageNumber((Vector2)transform.position + Vector2.up * 0.6f, amount, new Color(1f, 0.35f, 0.35f));
         AudioManager.Play(Sfx.PlayerHurt);
         if (UIManager.Instance != null) UIManager.Instance.FlashDamage();
 
-        if (GameManager.Instance != null)
-            GameManager.Instance.UpdateHealthUI(currentHealth, maxHealth);
+        RefreshUI();
 
         if (currentHealth <= 0)
             StartCoroutine(Die());
@@ -109,9 +138,9 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     public void Heal(int amount)
     {
         if (IsDead) return;
-        currentHealth = Mathf.Min(currentHealth + amount, maxHealth);
-        if (GameManager.Instance != null)
-            GameManager.Instance.UpdateHealthUI(currentHealth, maxHealth);
+        if (amount <= 0) return;
+        currentHealth = Mathf.Min(currentHealth + amount, MaxHealth);
+        RefreshUI();
     }
 
     public void ActivateShield(float duration)
@@ -122,9 +151,8 @@ public class PlayerHealth : MonoBehaviour, IDamageable
 
     public void ResetForRun()
     {
-        currentHealth = maxHealth;
+        currentHealth = MaxHealth;
         shieldUntil = 0f;
-        if (GameManager.Instance != null)
-            GameManager.Instance.UpdateHealthUI(currentHealth, maxHealth);
+        RefreshUI();
     }
 }

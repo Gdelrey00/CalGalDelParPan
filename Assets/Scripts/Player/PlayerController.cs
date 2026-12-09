@@ -5,7 +5,7 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody2D))]
 public class PlayerController : MonoBehaviour
 {
-    public float moveSpeed = 5f;
+    public float moveSpeed = 5f;     // base speed; Agility upgrades are added by PlayerStats
     [Tooltip("How quickly the player reaches full speed / stops (higher = snappier).")]
     public float acceleration = 18f;
 
@@ -14,6 +14,7 @@ public class PlayerController : MonoBehaviour
     private Vector2 knockback;
     private PlayerShooting shooting;
     private CharacterAnimator anim;
+    private PlayerStats stats;
 
     public bool CanMove { get; set; } = true;
 
@@ -24,6 +25,7 @@ public class PlayerController : MonoBehaviour
         rb.freezeRotation = true;
         shooting = GetComponent<PlayerShooting>();
         anim = GetComponent<CharacterAnimator>();
+        stats = GetComponent<PlayerStats>();
     }
 
     bool InputAllowed
@@ -56,7 +58,7 @@ public class PlayerController : MonoBehaviour
     void FixedUpdate()
     {
         // Move using physics for smooth collision handling
-        Vector2 target = moveInput * moveSpeed;
+        Vector2 target = moveInput * (stats != null ? stats.MoveSpeed : moveSpeed);
         Vector2 v = Vector2.Lerp(rb.linearVelocity - knockback, target, 1f - Mathf.Exp(-acceleration * Time.fixedDeltaTime));
         knockback = Vector2.Lerp(knockback, Vector2.zero, 1f - Mathf.Exp(-10f * Time.fixedDeltaTime));
         rb.linearVelocity = v + knockback;

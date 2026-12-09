@@ -16,7 +16,7 @@ MonoBehaviour:
   sprite: {fileID: 21300000, guid: 96da820bf4e023e43a93e1fb364ae81d, type: 3}
   visualHeight: 1.05
   colliderRadius: 0.38
-  maxHealth: 3
+  maxHealth: 30
   moveSpeed: 2.3
   contactDamage: 1
   attackCooldown: 0.8

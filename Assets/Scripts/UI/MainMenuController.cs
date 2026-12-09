@@ -54,6 +54,7 @@ public class MainMenuController : MonoBehaviour
     public void Continue()
     {
         GameSession.NewRun(GameSettings.Checkpoint);
+        UpgradeRunState.LoadCheckpoint(); // the upgrades owned when the checkpoint was reached
         SceneManager.LoadScene(gameScene);
     }
 
